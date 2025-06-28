@@ -47,6 +47,7 @@ cd ..
 
 # Run servers
 # Backend
+cd backend
 python manage.py runserver
 
 # Frontend (open a new terminal)
