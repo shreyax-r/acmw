@@ -9,23 +9,23 @@ on:
 jobs:
   backend-tests:
     runs-on: ubuntu-latest
-    env:
-      SECRET_KEY: ${{ secrets.SECRET_KEY }}
     steps:
       - uses: actions/checkout@v3
-
+      
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
           python-version: '3.10'
-
+      
       - name: Install dependencies
         run: |
           python -m venv env
           source env/bin/activate
-          pip install python-decouple
-          # If you have requirements.txt later, add pip install -r requirements.txt here
-
+          pip install --upgrade pip
+          pip install django python-decouple
+          # Uncomment this if you add requirements.txt later
+          # pip install -r requirements.txt
+      
       - name: Run Django tests
         run: |
           source env/bin/activate
