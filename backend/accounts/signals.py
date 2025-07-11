@@ -1,4 +1,4 @@
-from django.db.models.signals import post_save
+from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 from .models import UserProfile
 from django.contrib.auth.models import User
@@ -12,3 +12,5 @@ def create_user_profile(sender, instance, created, **kwargs):
     if not obj.email:
         obj.email = instance.email
         obj.save()
+        
+## have to set changes if name is updated: later
