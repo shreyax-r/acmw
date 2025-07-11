@@ -3,10 +3,10 @@ from .models import UserProfile
 from django.contrib.auth.admin import UserAdmin
 
 # Register your models here.
-class UserProfileAdmin(UserAdmin):
+class UserProfileAdmin(admin.ModelAdmin):
     model = UserProfile
-    list_display = ('name', 'email', 'user_id', 'department', 'position', 'alumni')
-    search_fields = ('name', 'email', 'user_id')
+    list_display = ('name', 'email', 'department', 'position', 'alumni')
+    search_fields = ('name', 'email', )
     list_filter = ('department', 'alumni')
     ordering = ('name',)
 
