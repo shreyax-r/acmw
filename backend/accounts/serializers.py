@@ -13,6 +13,7 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = ['id', 'username', 'email']
         read_only_fields = ['id']
+        
 class UserProfileSerializer(serializers.ModelSerializer):
     team = RoleSerializer(many=True, read_only=True)
     user = UserSerializer(read_only=True)
