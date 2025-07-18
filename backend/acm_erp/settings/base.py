@@ -212,7 +212,6 @@ SIMPLE_JWT = {
 
 # AUTH_USER_MODEL = 'accounts.UserProfile'
 
-CSRF_COOKIE_SECURE = False
-SESSION_COOKIE_SECURE = False
+
 
 
