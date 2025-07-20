@@ -47,3 +47,25 @@ def set_password_send_email(sender, instance, created, **kwargs):
             )
         except Exception as e:
             print(f"Error sending email: {e}")
+
+@receiver(pre_save, sender=User)
+def change_password_send_mail(sender, instance, **kwargs):
+    old_password = User.objects.get(pk=instance.pk).password
+    if instance.email and (old_password != instance.password):
+        try:
+            message = f"""
+            Hello {instance.username},
+            
+            Your password has been changed successfully. Please log in with your new password.
+            
+            Thank you! Best regards,
+            ACM-W BITS Pilani Dubai Team"""
+            # Optionally, send an email to the user about the password change
+            send_mail(f"Password Changed for {instance.profile.name}",
+                    message,
+                    settings.DEFAULT_FROM_EMAIL,
+                    [instance.email],
+                    fail_silently=False
+            )
+        except Exception as e:
+            print(f"Error sending email: {e}")
