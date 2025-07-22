@@ -7,7 +7,7 @@ urlpatterns = [
     path('logout/', views.logout_view, name='logout'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('home/', views.home_view, name='home'),
-    # path('change-password/', views.change_password_view, name='change_password'),
+    path('change-password/', views.change_password, name='change_password'),
     # path('profile/', views.user_profile_view, name='user_profile'),
     # path('profile/update/', views.update_profile_view, name='update_profile'),
 ]

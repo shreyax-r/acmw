@@ -9,6 +9,15 @@ from django.contrib.auth.models import User
 from .serializers import UserSerializer, UserProfileSerializer
 # Create your views here.
 
+def blacklist_refresh_token(token):
+    """
+    Blacklist the given token.
+    """
+    try:
+        token.blacklist()
+    except Exception as e:
+        print(f"Error blacklisting token: {e}")
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def login_view(request):
@@ -39,22 +48,21 @@ def home_view(request):
     User profile home view.
     """
     serializer = UserProfileSerializer(request.user.profile)
-    return Response(serializer.sata, status=status.HTTP_200_OK)
+    return Response(serializer.data, status=status.HTTP_200_OK)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def logout_view(request):
     """Logout endpoint - blacklist the refresh token"""
-    try:
-        refresh_token = request.data.get('refresh_token')
-        if refresh_token:
+    refresh_token = request.data.get('refresh_token')
+    if refresh_token:
+        try:
             token = RefreshToken(refresh_token)
-            token.blacklist()
-            return Response({'message': 'Logout successful'})
-        else:
-            return Response({'error': 'Refresh token required'}, status=status.HTTP_400_BAD_REQUEST)
-    except Exception as e:
-        return Response({'error': 'Invalid token'}, status=status.HTTP_400_BAD_REQUEST)
+            blacklist_refresh_token(token)
+        except Exception as e:
+            return Response({'error': 'Invalid token'}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'message': 'Logout successful'}, status=status.HTTP_200_OK)
+    return Response({'error': 'Refresh token required'}, status=status.HTTP_400_BAD_REQUEST)
     
     
 @api_view(['POST'])
@@ -67,11 +75,17 @@ def change_password(request):
         user = request.user
         old_password = request.data.get('old_password')
         new_password = request.data.get('new_password')
+        refresh_token = request.data.get('refresh_token')  # Get refresh token from request
         
         if user.check_password(old_password):
             user.set_password(new_password)
             user.save()
-            logout_view(request)
+            if refresh_token:
+                try:
+                    token = RefreshToken(refresh_token)
+                    blacklist_refresh_token(token)
+                except Exception as e:
+                    return Response({'error': 'Invalid token'}, status=status.HTTP_400_BAD_REQUEST)
             return Response({'message': 'Password changed successfully'}, status=status.HTTP_200_OK)
         else:
             return Response({'error': 'Old password is incorrect'}, status=status.HTTP_400_BAD_REQUEST)
