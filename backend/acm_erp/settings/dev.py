@@ -20,3 +20,6 @@ EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 # Disable CORS restrictions for development (optional)
 CORS_ALLOW_ALL_ORIGINS = True
 
+CSRF_COOKIE_SECURE = False
+SESSION_COOKIE_SECURE = False
+
