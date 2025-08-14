@@ -35,6 +35,7 @@ jobs:
           python -m venv env
           env/bin/pip install --upgrade pip
           env/bin/pip install -r backend/requirements.txt
+          pip install django python-decouple djangorestframework django-cors-headers rest_framework_simplejwt
 
       - name: Run migrations
         run: env/bin/python backend/manage.py migrate
