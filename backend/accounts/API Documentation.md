@@ -101,7 +101,7 @@ Authorization: Bearer <access_token>
   "email": "string",
   "position": "string",
   "alumni": true,
-  ...
+  
 }
 ```
 
