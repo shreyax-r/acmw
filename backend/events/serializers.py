@@ -1,0 +1,42 @@
+# events/serializers.py
+from rest_framework import serializers
+from .models import Event, EventImage
+
+class EventImageSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = EventImage
+        fields = ['id', 'image', 'image_url', 'caption', 'uploaded_at']
+        
+    def create(self, validated_data):
+        request = self.context.get('request')
+        user = request.user if request else None
+        return EventImage.objects.create(uploaded_by=user, **validated_data)
+    
+    def get_image_url(self, obj):
+        return self.context['request'].build_absolute_uri(obj.image.url)
+    
+
+class EventSerializer(serializers.ModelSerializer):
+    images = EventImageSerializer(many=True, read_only=True)
+    uploaded_images = serializers.ListField(
+        child=serializers.ImageField(), write_only=True, required=False
+    )
+    
+    class Meta:
+        model = Event
+        fields = ['id', 'title', 'description', 'date', 'status', 'location', 
+                 'budget', 'participants', 'finalized', 'images', 'uploaded_images']
+        read_only_fields = ['created_by']
+    
+    def create(self, validated_data):
+        request = self.context.get('request')
+        user = request.user if request else None
+        uploaded_images = validated_data.pop('uploaded_images', [])
+        event = Event.objects.create(created_by=user, **validated_data)
+        
+        for image in uploaded_images:
+            EventImage.objects.create(event=event, image=image)
+        
+        return event

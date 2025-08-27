@@ -1,10 +1,7 @@
+# events/models.py
 from django.db import models
 from django.contrib.auth import get_user_model
-from django.utils import timezone
-from django.conf import settings
 
-
-# Create your models here.
 class Event(models.Model):
     STATUS_CHOICES = [
         ('planned', 'Planned'),
@@ -15,17 +12,16 @@ class Event(models.Model):
     
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True, null=True)
-    date = models.DateTimeField(default=timezone.now)
+    date = models.DateTimeField()
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='planned')
-    image = models.ImageField(upload_to='events/', blank=True, null=True)
     location = models.CharField(max_length=255, blank=True, null=True)
     budget = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
-    created_by = models.ForeignKey(get_user_model(), on_delete=models.CASCADE, related_name='events_created')
+    created_by = models.ForeignKey(get_user_model(), on_delete=models.CASCADE)
     participants = models.IntegerField(default=0)
     finalized = models.BooleanField(default=False)
 
-    def __str__(self):
-        return f"{self.title} - {self.date.strftime('%Y-%m-%d')}"
-
-    class Meta:
-        ordering = ['-date']
+class EventImage(models.Model):
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='images')
+    image = models.ImageField(upload_to='events/%Y/%m/')
+    uploaded_by = models.ForeignKey(get_user_model(), on_delete=models.CASCADE)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
