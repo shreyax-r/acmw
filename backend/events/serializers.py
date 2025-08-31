@@ -7,7 +7,7 @@ class EventImageSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = EventImage
-        fields = ['id', 'image', 'image_url', 'caption', 'uploaded_at']
+        fields = ['id', 'image', 'image_url', 'uploaded_at']
         
     def create(self, validated_data):
         request = self.context.get('request')
@@ -15,7 +15,10 @@ class EventImageSerializer(serializers.ModelSerializer):
         return EventImage.objects.create(uploaded_by=user, **validated_data)
     
     def get_image_url(self, obj):
-        return self.context['request'].build_absolute_uri(obj.image.url)
+        if obj.image:
+            request = self.context.get('request')
+            return request.build_absolute_uri(obj.image.url) if request else obj.image.url
+        return None
     
 
 class EventSerializer(serializers.ModelSerializer):
