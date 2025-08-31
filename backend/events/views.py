@@ -1,78 +1,104 @@
-from django.shortcuts import get_object_or_404
-from django.http import FileResponse
-
-from rest_framework import viewsets, permissions
-from rest_framework.decorators import action
+from django.shortcuts import render
+from rest_framework import status, viewsets
+from rest_framework.decorators import api_view, permission_classes, action
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework import status
+from rest_framework.parsers import MultiPartParser, FormParser
+from django_filters.rest_framework import DjangoFilterBackend
+from django.shortcuts import get_object_or_404
+from django.http import HttpResponse
+from django.utils import timezone
+import io
+from accounts.permissions import *
 
-from .models import Event, EventReport
-from .serializers import EventSerializer, EventReportSerializer
-
+from .models import Event, EventImage
+from .serializers import EventSerializer, EventImageSerializer
+# from .reports import EventReportGenerator
 
 class EventViewSet(viewsets.ModelViewSet):
     """
-    Basic CRUD for events plus custom actions to upload and download
-    the event report PDF.
+    ViewSet for Event CRUD operations
+    
+    Automatically provides:
+    - list(): GET /events/
+    - create(): POST /events/
+    - retrieve(): GET /events/{id}/
+    - update(): PUT /events/{id}/
+    - partial_update(): PATCH /events/{id}/
+    - destroy(): DELETE /events/{id}/
     """
-
-    queryset = Event.objects.all().order_by("-date")
+    queryset = Event.objects.all()
     serializer_class = EventSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTechnical | IsCoreCouncil | IsSecretary]
+    parser_classes = [MultiPartParser, FormParser]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ['status', 'location', 'created_by']
+    
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+    
+    def get_queryset(self):
+        queryset = Event.objects.select_related('created_by').prefetch_related('images')
+        if self.request.query_params.get('my_events'):
+            queryset = queryset.filter(created_by=self.request.user)
 
-    @action(detail=True, methods=["post"], url_path="upload-report")
-    def upload_report(self, request, pk=None):
+        return queryset
+    
+    # Custom Actions
+    @action(detail=True, methods=['post'], parser_classes=[MultiPartParser, FormParser])
+    def images(self, request, pk=None):
         """
-        Upload or replace the PDF report for this event.
-
-        Usage (multipart/form-data):
-            - field name: `pdf_file`
-            - value:      the PDF file to upload
-        """
-        event = self.get_object()
-
-        pdf = request.FILES.get("pdf_file")
-        if not pdf:
-            return Response(
-                {"detail": "No file provided. Use field name 'pdf_file'."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        report, _ = EventReport.objects.get_or_create(event=event)
-        report.pdf_file = pdf
-        report.save()
-
-        serializer = EventReportSerializer(report, context={"request": request})
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-    @action(detail=True, methods=["get"], url_path="download-report")
-    def download_report(self, request, pk=None):
-        """
-        Download the PDF report attached to this event.
+        Upload image to specific event
+        POST /events/{id}/images/
         """
         event = self.get_object()
-        report = get_object_or_404(EventReport, event=event)
-
-        if not report.pdf_file:
-            return Response(
-                {"detail": "No report PDF has been uploaded for this event."},
-                status=status.HTTP_404_NOT_FOUND,
+        serializer = EventImageSerializer(data=request.data, context={'request': request})
+        
+        if serializer.is_valid():
+            EventImage.objects.create(
+                event=event,
+                image=serializer.validated_data['image'],
+                uploaded_by=request.user
             )
-
-        return FileResponse(
-            report.pdf_file.open(),
-            as_attachment=True,
-            filename=f"event_report_{event.id}.pdf",
-        )
-
-
-class EventReportViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    Read-only viewset for listing and retrieving event reports.
-    Uploads should go through the `upload-report` action on `EventViewSet`.
-    """
-
-    queryset = EventReport.objects.select_related("event").all().order_by("-generated_at")
-    serializer_class = EventReportSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
+            event_serializer = EventSerializer(event, context={'request': request})
+            return Response(event_serializer.data, status=status.HTTP_201_CREATED)
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    @action(detail=True, methods=['delete'], url_path='images/(?P<image_id>[^/.]+)')
+    def delete_image(self, request, pk=None, image_id=None):
+        """
+        Delete specific image from event
+        DELETE /events/{id}/images/{image_id}/
+        """
+        event = self.get_object()
+        
+        try:
+            image = EventImage.objects.get(id=image_id, event=event)
+            image.delete()  # This also deletes the file
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except EventImage.DoesNotExist:
+            return Response(
+                {'error': 'Image not found'}, 
+                status=status.HTTP_404_NOT_FOUND
+            )
+    
+    # @action(detail=False, methods=['get'])
+    # def reports(self, request):
+    #     """
+    #     Generate and download monthly report
+    #     GET /events/reports/?year=2024&month=6
+    #     """
+    #     year = int(request.query_params.get('year', timezone.now().year))
+    #     month = int(request.query_params.get('month', timezone.now().month))
+        
+    #     # Generate report
+    #     report_generator = EventReportGenerator()
+    #     pdf_buffer = report_generator.generate_monthly_report(year, month)
+        
+    #     # Return PDF response
+    #     response = HttpResponse(content_type='application/pdf')
+    #     response['Content-Disposition'] = f'attachment; filename="events_report_{year}_{month:02d}.pdf"'
+    #     response.write(pdf_buffer.getvalue())
+        
+    #     return response
