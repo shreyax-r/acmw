@@ -32,7 +32,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pip-
 
-      - name: Install dependencies
+     - name: Install dependencies
         run: |
           python -m venv env
           source env/bin/activate
