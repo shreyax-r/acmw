@@ -11,6 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
+      EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -20,14 +23,22 @@ jobs:
         with:
           python-version: '3.10'
 
+      - name: Cache pip
+        uses: actions/cache@v3
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
       - name: Install dependencies
         run: |
-          python -m venv env
-          source env/bin/activate
-          pip install --upgrade pip
-          pip install django python-decouple djangorestframework django-cors-headers
+          # Use the full path to python and pip to be explicit
+          python3 -m venv env
+          ./env/bin/python3 -m pip install --upgrade pip
+          ./env/bin/python3 -m pip install -r backend/requirements.txt
 
       - name: Run Django tests
         run: |
-          source env/bin/activate
-          python backend/manage.py test
+          # Use the full path to python to run the tests within the correct venv
+          ./env/bin/python3 backend/manage.py test --verbosity=2
