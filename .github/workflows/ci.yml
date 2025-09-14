@@ -10,11 +10,10 @@ jobs:
   backend-tests:
     runs-on: ubuntu-latest
     env:
-      # Use GitHub secrets for sensitive information
       SECRET_KEY: ${{ secrets.SECRET_KEY }}
       EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
       EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -44,27 +43,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pip-
 
-     - name: Install dependencies
+      - name: Install dependencies
         run: |
-          source env/bin/activate
-          echo "Python version before tests:"
-          python --version
-          echo "Pip list before tests:"
-          pip list
-          echo "Check django-filter package before tests:"
-          pip show django-filter || echo "django-filter package NOT found!"
-=======
-          python -m venv env
-          source env/bin/activate
-          pip install --upgrade pip
-          pip install -r backend/requirements.txt
->>>>>>> 48f478e6 (Improve automated tests for the project)
+          # Use the full path to python and pip to be explicit
+          python3 -m venv env
+          ./env/bin/python3 -m pip install --upgrade pip
+          ./env/bin/python3 -m pip install -r backend/requirements.txt
 
       - name: Run Django tests
         run: |
-          source env/bin/activate
-<<<<<<< HEAD
-          python backend/manage.py test --settings=acm_erp.settings.base --verbosity=2
-=======
-          python backend/manage.py test --verbosity=2
->>>>>>> 48f478e6 (Improve automated tests for the project)
+          # Use the full path to python to run the tests within the correct venv
+          ./env/bin/python3 backend/manage.py test --verbosity=2
