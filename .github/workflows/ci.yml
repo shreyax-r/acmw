@@ -13,7 +13,7 @@ jobs:
       SECRET_KEY: ${{ secrets.SECRET_KEY }}
       EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
       EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
-
+      
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -27,12 +27,15 @@ jobs:
         uses: actions/cache@v3
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}-v3
+          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}-v4
           restore-keys: |
             ${{ runner.os }}-pip-
 
       - name: Install dependencies
         run: |
+          # Print the contents of the file to confirm
+          cat backend/requirements.txt
+          
           # Use the full path to python and pip to be explicit
           python3 -m venv env
           ./env/bin/python3 -m pip install --upgrade pip
