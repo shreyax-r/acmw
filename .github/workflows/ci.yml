@@ -10,10 +10,11 @@ jobs:
   backend-tests:
     runs-on: ubuntu-latest
     env:
+      # Use GitHub secrets for sensitive information
       SECRET_KEY: ${{ secrets.SECRET_KEY }}
       EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
       EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
-
+    
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -43,6 +44,7 @@ jobs:
 
       - name: Create and activate virtual environment, install dependencies, and validate
         run: |
+<<<<<<< HEAD
           python3 -m venv env
           source env/bin/activate
           echo "Python version and path:"
@@ -81,8 +83,18 @@ jobs:
           pip list
           echo "Check django-filter package before tests:"
           pip show django-filter || echo "django-filter package NOT found!"
+=======
+          python -m venv env
+          source env/bin/activate
+          pip install --upgrade pip
+          pip install -r backend/requirements.txt
+>>>>>>> 48f478e6 (Improve automated tests for the project)
 
       - name: Run Django tests
         run: |
           source env/bin/activate
+<<<<<<< HEAD
           python backend/manage.py test --settings=acm_erp.settings.base --verbosity=2
+=======
+          python backend/manage.py test --verbosity=2
+>>>>>>> 48f478e6 (Improve automated tests for the project)
