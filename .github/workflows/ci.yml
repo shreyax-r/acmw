@@ -40,41 +40,11 @@ jobs:
         uses: actions/cache@v3
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-fresh-${{ github.run_id }}
+          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
 
-      - name: Create and activate virtual environment, install dependencies, and validate
-        run: |
-<<<<<<< HEAD
-          python3 -m venv env
-          source env/bin/activate
-          echo "Python version and path:"
-          python --version
-          which python
-          echo "Upgrade pip"
-          pip install --upgrade pip
-          echo "Install dependencies from requirements.txt"
-          pip install --force-reinstall -r backend/requirements.txt
-          echo "List installed packages"
-          pip list
-          echo "Check django-filter package"
-          pip show django-filter || echo "django-filter package NOT found!"
-
-      - name: Debug environment before migrations
-        run: |
-          source env/bin/activate
-          echo "Python version before migrate:"
-          python --version
-          echo "Pip list before migrate:"
-          pip list
-          echo "Check django-filter package before migrate:"
-          pip show django-filter || echo "django-filter package NOT found!"
-
-      - name: Run database migrations
-        run: |
-          source env/bin/activate
-          python backend/manage.py migrate --settings=acm_erp.settings.base --noinput
-
-      - name: Debug environment before tests
+     - name: Install dependencies
         run: |
           source env/bin/activate
           echo "Python version before tests:"
