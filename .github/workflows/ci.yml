@@ -31,6 +31,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pip-
 
+      - name: Show working directory and files
+        run: |
+            pwd
+            ls -R
+            cat backend/requirements.txt
+
       - name: Install dependencies
         run: |
           python3 -m venv env
