@@ -33,15 +33,13 @@ jobs:
 
       - name: Install dependencies
         run: |
-          # Print the contents of the file to confirm
           cat backend/requirements.txt
-          
-          # Use the full path to python and pip to be explicit
           python3 -m venv env
           ./env/bin/python3 -m pip install --upgrade pip
           ./env/bin/python3 -m pip install -r backend/requirements.txt
 
+      - name: Run migrations
+        run: ./env/bin/python3 backend/manage.py migrate --noinput
+
       - name: Run Django tests
-        run: |
-          # Use the full path to python to run the tests within the correct venv
-          ./env/bin/python3 backend/manage.py test --verbosity=2
+        run: ./env/bin/python3 backend/manage.py test --verbosity=2
