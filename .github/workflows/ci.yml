@@ -27,7 +27,7 @@ jobs:
         uses: actions/cache@v3
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}-v7
+          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}-v8
           restore-keys: |
             ${{ runner.os }}-pip-
 
@@ -42,18 +42,19 @@ jobs:
       - name: Install dependencies
         run: |
           python3 -m venv env
-          ./env/bin/python3 -m pip install --upgrade pip
-          ./env/bin/python3 -m pip install --force-reinstall -r backend/requirements.txt
-          ./env/bin/python3 -m pip install django-filter==24.2
-
-      - name: Show django-filter package info
-        run: ./env/bin/python3 -m pip show django-filter || echo "django-filter NOT installed"
-
-      - name: List installed pip packages
-        run: ./env/bin/python3 -m pip list
+          source env/bin/activate
+          pip install --upgrade pip
+          pip install --force-reinstall -r backend/requirements.txt
+          pip install django-filter==24.2
+          pip show django-filter || echo "django-filter NOT installed"
+          pip list
 
       - name: Run migrations
-        run: ./env/bin/python3 backend/manage.py migrate --settings=acm_erp.settings.base --noinput
+        run: |
+          source env/bin/activate
+          python backend/manage.py migrate --settings=acm_erp.settings.base --noinput
 
       - name: Run Django tests
-        run: ./env/bin/python3 backend/manage.py test --settings=acm_erp.settings.base --verbosity=2
+        run: |
+          source env/bin/activate
+          python backend/manage.py test --settings=acm_erp.settings.base --verbosity=2
