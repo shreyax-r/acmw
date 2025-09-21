@@ -47,7 +47,8 @@ INSTALLED_APPS = [
     'rest_framework.authtoken',  # Token-based authentication for APIs
     'rest_framework_simplejwt',  # JWT authentication for APIs
     'rest_framework_simplejwt.token_blacklist',  # Blacklisting for JWT tokens
-    'corsheaders',          # Allows frontend to connect to backend
+    'corsheaders', # Allows frontend to connect to backend
+    'django_filters',
     
     # Local apps (our custom apps)
     'accounts',             # User management
