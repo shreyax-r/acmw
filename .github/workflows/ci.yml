@@ -15,37 +15,35 @@ jobs:
       EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
 
     steps:
-      # Checkout the repo
       - name: Checkout code
         uses: actions/checkout@v3
 
-      # Set up Python 3.10
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
           python-version: '3.10'
 
-      # Cache pip packages
       - name: Cache pip
         uses: actions/cache@v3
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}-v5
+          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}-v6
           restore-keys: |
             ${{ runner.os }}-pip-
 
-      # Install dependencies
       - name: Install dependencies
         run: |
           python3 -m venv env
           ./env/bin/python3 -m pip install --upgrade pip
           ./env/bin/python3 -m pip install --force-reinstall -r backend/requirements.txt
-          ./env/bin/python3 -m pip list  # Debug installed packages
+          ./env/bin/python3 -m pip install django-filter==24.2
 
-      # Run migrations
+      - name: List installed packages
+        run: ./env/bin/python3 -m pip list
+
       - name: Run migrations
         run: ./env/bin/python3 backend/manage.py migrate --settings=acm_erp.settings.base --noinput
 
-      # Run Django tests including test.py
       - name: Run Django tests
         run: ./env/bin/python3 backend/manage.py test --settings=acm_erp.settings.base --verbosity=2
+
