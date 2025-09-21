@@ -13,43 +13,39 @@ jobs:
       SECRET_KEY: ${{ secrets.SECRET_KEY }}
       EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
       EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
-      
+
     steps:
+      #  Checkout the repo
       - name: Checkout code
         uses: actions/checkout@v3
 
-      - name: Set up Python 3.10
+      #  Set up Python 3.10
+      - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.10'
+          python-version: "3.10"
 
-      # Cache the whole virtual environment
-      - name: Cache virtualenv
-        uses: actions/cache@v3
-        with:
-          path: env
-          key: ${{ runner.os }}-venv-${{ hashFiles('backend/requirements.txt') }}-v1
-          restore-keys: |
-            ${{ runner.os }}-venv-
-
+      #  Cache pip packages for faster builds
       - name: Cache pip
         uses: actions/cache@v3
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}
+          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}-v4
           restore-keys: |
             ${{ runner.os }}-pip-
 
+      # Install dependencies
       - name: Install dependencies
         run: |
-          if [ ! -d "env" ]; then
-            python3 -m venv env
-          fi
+          python3 -m venv env
           ./env/bin/python3 -m pip install --upgrade pip
-          ./env/bin/python3 -m pip install -r backend/requirements.txt
+          ./env/bin/python3 -m pip install --force-reinstall -r backend/requirements.txt
+          ./env/bin/python3 -m pip list   # ✅ Confirm django-filter and others installed
 
+      # Run migrations using correct settings
       - name: Run migrations
-        run: ./env/bin/python3 backend/manage.py migrate --noinput
+        run: ./env/bin/python3 backend/manage.py migrate --settings=acm_erp.settings.base --noinput
 
+      #  Run Django tests including test.py
       - name: Run Django tests
-        run: ./env/bin/python3 backend/manage.py test --verbosity=2
+        run: ./env/bin/python3 backend/manage.py test --settings=acm_erp.settings.base --verbosity=2
