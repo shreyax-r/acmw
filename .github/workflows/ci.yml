@@ -27,7 +27,8 @@ jobs:
         uses: actions/cache@v3
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}-v4
+          # Bump cache version to force reinstall of dependencies
+          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}-v5
           restore-keys: |
             ${{ runner.os }}-pip-
 
@@ -44,10 +45,12 @@ jobs:
           cat backend/requirements.txt
           python3 -m venv env
           ./env/bin/python3 -m pip install --upgrade pip
-          ./env/bin/python3 -m pip install -r backend/requirements.txt
+          # Force reinstall all dependencies
+          ./env/bin/python3 -m pip install --force-reinstall -r backend/requirements.txt
 
       - name: Run migrations
         run: ./env/bin/python3 backend/manage.py migrate --noinput
 
       - name: Run Django tests
         run: ./env/bin/python3 backend/manage.py test --verbosity=2
+
