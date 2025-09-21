@@ -37,6 +37,9 @@ jobs:
           ./env/bin/python3 -m pip install --upgrade pip
           ./env/bin/python3 -m pip install --force-reinstall -r backend/requirements.txt
           ./env/bin/python3 -m pip install django-filter==24.2
+          ./env/bin/python3 -m pip show django-filter || echo "django-filter package missing"
+          ./env/bin/python3 -m pip list
+
 
       - name: Show django-filter package info
         run: ./env/bin/python3 -m pip show django-filter || echo "django-filter NOT installed"
