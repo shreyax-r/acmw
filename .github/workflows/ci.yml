@@ -40,8 +40,7 @@ jobs:
           python3 -m venv env
           ./env/bin/python3 -m pip install --upgrade pip
           ./env/bin/python3 -m pip install --force-reinstall -r backend/requirements.txt
-          ./env/bin/python3 -m pip install django-filter==24.2  
-          ./env/bin/python3 -m pip list   # Confirm django-filter installed
+          ./env/bin/python3 -m pip list  # Debug installed packages
 
       # Run migrations
       - name: Run migrations
