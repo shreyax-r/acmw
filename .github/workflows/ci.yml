@@ -18,64 +18,69 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v3
 
-      - name: Print directory structure and files
+      - name: Show current directory and full tree
         run: |
-          echo "--- Working dir ---"
+          echo "Working directory:"
           pwd
-          echo "--- Full directory tree ---"
+          echo "Full directory tree:"
           ls -lR
 
-      - name: Show requirements.txt
+      - name: Show backend/requirements.txt content
         run: |
-          echo "--- backend/requirements.txt ---"
+          echo "Contents of backend/requirements.txt:"
           cat backend/requirements.txt
 
-      - name: Set up Python
+      - name: Setup Python 3.10
         uses: actions/setup-python@v4
         with:
           python-version: "3.10"
 
-      - name: Create and activate venv, install dependencies, print python/pip info
+      - name: Cache pip modules (disabled cache for fresh install)
+        uses: actions/cache@v3
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-fresh-${{ github.run_id }}
+
+      - name: Create and activate virtual environment, install dependencies, and validate
         run: |
           python3 -m venv env
           source env/bin/activate
-          echo "--- python path ---"
-          which python
+          echo "Python version and path:"
           python --version
-          echo "--- pip path ---"
-          which pip
-          pip --version
-          echo "--- upgrading pip ---"
+          which python
+          echo "Upgrade pip"
           pip install --upgrade pip
-          echo "--- installing requirements ---"
+          echo "Install dependencies from requirements.txt"
           pip install --force-reinstall -r backend/requirements.txt
-          echo "--- after requirements, pip list ---"
+          echo "List installed packages"
           pip list
-          echo "--- pip freeze ---"
-          pip freeze
-          echo "--- pip show django-filter ---"
-          pip show django-filter || echo "django-filter NOT installed"
+          echo "Check django-filter package"
+          pip show django-filter || echo "django-filter package NOT found!"
 
-      - name: Double-check before migrations
+      - name: Debug environment before migrations
         run: |
           source env/bin/activate
-          echo "--- pip list before migrate ---"
+          echo "Python version before migrate:"
+          python --version
+          echo "Pip list before migrate:"
           pip list
-          echo "--- pip show django-filter before migrate ---"
-          pip show django-filter || echo "django-filter NOT installed"
+          echo "Check django-filter package before migrate:"
+          pip show django-filter || echo "django-filter package NOT found!"
 
-      - name: Run migrations
+      - name: Run database migrations
         run: |
           source env/bin/activate
           python backend/manage.py migrate --settings=acm_erp.settings.base --noinput
 
-      - name: Double-check before tests
+      - name: Debug environment before tests
         run: |
           source env/bin/activate
-          echo "--- pip list before tests ---"
+          echo "Python version before tests:"
+          python --version
+          echo "Pip list before tests:"
           pip list
-          echo "--- pip show django-filter before tests ---"
-          pip show django-filter || echo "django-filter NOT installed"
+          echo "Check django-filter package before tests:"
+          pip show django-filter || echo "django-filter package NOT found!"
 
       - name: Run Django tests
         run: |
