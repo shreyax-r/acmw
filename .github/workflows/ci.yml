@@ -18,27 +18,71 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v3
 
-      - name: Set up Python 3.10
+      - name: Show current directory and full tree
+        run: |
+          echo "Working directory:"
+          pwd
+          echo "Full directory tree:"
+          ls -lR
+
+      - name: Show backend/requirements.txt content
+        run: |
+          echo "Contents of backend/requirements.txt:"
+          cat backend/requirements.txt
+
+      - name: Setup Python 3.10
         uses: actions/setup-python@v4
         with:
           python-version: '3.10'
 
-      - name: Cache pip
+      - name: Cache pip modules (disabled cache for fresh install)
         uses: actions/cache@v3
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
+          key: ${{ runner.os }}-pip-fresh-${{ github.run_id }}
 
-      - name: Install dependencies
+      - name: Create and activate virtual environment, install dependencies, and validate
         run: |
-          # Use the full path to python and pip to be explicit
           python3 -m venv env
-          ./env/bin/python3 -m pip install --upgrade pip
-          ./env/bin/python3 -m pip install -r backend/requirements.txt
+          source env/bin/activate
+          echo "Python version and path:"
+          python --version
+          which python
+          echo "Upgrade pip"
+          pip install --upgrade pip
+          echo "Install dependencies from requirements.txt"
+          pip install --force-reinstall -r backend/requirements.txt
+          echo "List installed packages"
+          pip list
+          echo "Check django-filter package"
+          pip show django-filter || echo "django-filter package NOT found!"
+
+      - name: Debug environment before migrations
+        run: |
+          source env/bin/activate
+          echo "Python version before migrate:"
+          python --version
+          echo "Pip list before migrate:"
+          pip list
+          echo "Check django-filter package before migrate:"
+          pip show django-filter || echo "django-filter package NOT found!"
+
+      - name: Run database migrations
+        run: |
+          source env/bin/activate
+          python backend/manage.py migrate --settings=acm_erp.settings.base --noinput
+
+      - name: Debug environment before tests
+        run: |
+          source env/bin/activate
+          echo "Python version before tests:"
+          python --version
+          echo "Pip list before tests:"
+          pip list
+          echo "Check django-filter package before tests:"
+          pip show django-filter || echo "django-filter package NOT found!"
 
       - name: Run Django tests
         run: |
-          # Use the full path to python to run the tests within the correct venv
-          ./env/bin/python3 backend/manage.py test --verbosity=2
+          source env/bin/activate
+          python backend/manage.py test --settings=acm_erp.settings.base --verbosity=2
