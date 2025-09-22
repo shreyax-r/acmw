@@ -18,53 +18,66 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v3
 
+      - name: Print directory structure and files
+        run: |
+          echo "--- Working dir ---"
+          pwd
+          echo "--- Full directory tree ---"
+          ls -lR
+
+      - name: Show requirements.txt
+        run: |
+          echo "--- backend/requirements.txt ---"
+          cat backend/requirements.txt
+
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
           python-version: "3.10"
 
-      - name: Cache pip
-        uses: actions/cache@v3
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}-v9
-          restore-keys: |
-            ${{ runner.os }}-pip-
-
-      - name: Show current directory and list files
-        run: |
-          pwd
-          ls -R
-
-      - name: Show backend/requirements.txt content
-        run: cat backend/requirements.txt
-
-      - name: Install dependencies
+      - name: Create and activate venv, install dependencies, print python/pip info
         run: |
           python3 -m venv env
           source env/bin/activate
+          echo "--- python path ---"
+          which python
+          python --version
+          echo "--- pip path ---"
+          which pip
+          pip --version
+          echo "--- upgrading pip ---"
           pip install --upgrade pip
+          echo "--- installing requirements ---"
           pip install --force-reinstall -r backend/requirements.txt
-          pip install django-filter==24.2
+          echo "--- after requirements, pip list ---"
+          pip list
+          echo "--- pip freeze ---"
+          pip freeze
+          echo "--- pip show django-filter ---"
+          pip show django-filter || echo "django-filter NOT installed"
 
-      - name: Debug python and pip path/info
+      - name: Double-check before migrations
         run: |
-            source env/bin/activate
-            which python
-            which pip
-            python --version
-            pip list
-            pip show django-filter || echo "django-filter NOT installed"
-
+          source env/bin/activate
+          echo "--- pip list before migrate ---"
+          pip list
+          echo "--- pip show django-filter before migrate ---"
+          pip show django-filter || echo "django-filter NOT installed"
 
       - name: Run migrations
-        working-directory: backend
         run: |
-          source ../env/bin/activate
-          python manage.py migrate --settings=acm_erp.settings.base --noinput
+          source env/bin/activate
+          python backend/manage.py migrate --settings=acm_erp.settings.base --noinput
+
+      - name: Double-check before tests
+        run: |
+          source env/bin/activate
+          echo "--- pip list before tests ---"
+          pip list
+          echo "--- pip show django-filter before tests ---"
+          pip show django-filter || echo "django-filter NOT installed"
 
       - name: Run Django tests
-        working-directory: backend
         run: |
-          source ../env/bin/activate
-          python manage.py test --settings=acm_erp.settings.base --verbosity=2
+          source env/bin/activate
+          python backend/manage.py test --settings=acm_erp.settings.base --verbosity=2
