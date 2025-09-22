@@ -47,11 +47,15 @@ jobs:
           pip install --force-reinstall -r backend/requirements.txt
           pip install django-filter==24.2
 
-      - name: Show django-filter package info and installed packages before migration
+      - name: Debug python and pip path/info
         run: |
-          source env/bin/activate
-          pip show django-filter || echo "django-filter NOT installed"
-          pip freeze
+            source env/bin/activate
+            which python
+            which pip
+            python --version
+            pip list
+            pip show django-filter || echo "django-filter NOT installed"
+
 
       - name: Run migrations
         working-directory: backend
