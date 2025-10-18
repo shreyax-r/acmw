@@ -1,6 +1,6 @@
-# events/serializers.py
 from rest_framework import serializers
 from .models import Event, EventImage
+
 
 class EventImageSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
@@ -12,7 +12,8 @@ class EventImageSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         request = self.context.get('request')
         user = request.user if request else None
-        return EventImage.objects.create(uploaded_by=user, **validated_data)
+        event = self.context.get('event')
+        return EventImage.objects.create(uploaded_by=user, event=event, **validated_data)
     
     def get_image_url(self, obj):
         if obj.image:
@@ -34,10 +35,9 @@ class EventSerializer(serializers.ModelSerializer):
         read_only_fields = ['created_by']
     
     def create(self, validated_data):
-        request = self.context.get('request')
-        user = request.user if request else None
         uploaded_images = validated_data.pop('uploaded_images', [])
-        event = Event.objects.create(created_by=user, **validated_data)
+        # Do NOT set created_by here; it will be passed by view save() call
+        event = Event.objects.create(**validated_data)
         
         for image in uploaded_images:
             EventImage.objects.create(event=event, image=image)

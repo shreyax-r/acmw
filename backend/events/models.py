@@ -1,6 +1,6 @@
-# events/models.py
 from django.db import models
 from django.contrib.auth import get_user_model
+
 
 class Event(models.Model):
     STATUS_CHOICES = [
@@ -19,6 +19,10 @@ class Event(models.Model):
     created_by = models.ForeignKey(get_user_model(), on_delete=models.CASCADE)
     participants = models.IntegerField(default=0)
     finalized = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['id']  # Added for consistent ordering and pagination fixes
+
 
 class EventImage(models.Model):
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='images')
