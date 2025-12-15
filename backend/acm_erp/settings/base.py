@@ -46,8 +46,9 @@ MIDDLEWARE = [
 ROOT_URLCONF = "acm_erp.urls"
 
 CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
+    # Frontend (Vite) dev server
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
 ]
 
 TEMPLATES = [
@@ -96,9 +97,12 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / 'staticfiles'
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+# Keep collected static files inside the backend folder so paths match the repository layout
+STATIC_ROOT = BASE_DIR / "backend" / "staticfiles"
+
+MEDIA_URL = "/media/"
+# Store uploaded media under backend/media to match existing files (e.g. event images)
+MEDIA_ROOT = BASE_DIR / "backend" / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
