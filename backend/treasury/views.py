@@ -3,6 +3,7 @@ from rest_framework import viewsets, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.http import FileResponse
+
 from .models import Transaction, Receipt, WithdrawalForm, EditHistory
 from .serializers import (
     TransactionSerializer,
@@ -10,27 +11,26 @@ from .serializers import (
     WithdrawalFormSerializer,
     EditHistorySerializer,
 )
-from .signals import create_receipt_and_withdrawal  
+from rest_framework.permissions import BasePermission
 
-class IsAdminOrReadOnly(permissions.BasePermission):
+
+# ---------- Custom Permissions ----------
+class IsTreasuryAdmin(BasePermission):
+    """
+    Allows access only to treasury admins (staff users).
+    """
     def has_permission(self, request, view):
-        if view.action in ['update', 'partial_update']:
-            return request.user.is_staff
-        return True
+        return request.user and request.user.is_staff
 
+
+# ---------- Transaction ----------
 class TransactionViewSet(viewsets.ModelViewSet):
     queryset = Transaction.objects.all().order_by('-created_at')
     serializer_class = TransactionSerializer
-    permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
+    permission_classes = [permissions.IsAuthenticated]
 
-    @action(detail=True, methods=['post'], permission_classes=[permissions.IsAdminUser])
-    def regenerate_receipt(self, request, pk=None):
-        transaction = self.get_object()
-        if hasattr(transaction, 'receipt'):
-            transaction.receipt.pdf_file.delete(save=False)
-        create_receipt_and_withdrawal(Transaction, transaction, created=False)
-        return Response({'status': 'receipt regenerated'})
 
+# ---------- Receipt ----------
 class ReceiptViewSet(viewsets.ModelViewSet):
     queryset = Receipt.objects.all().order_by('-generated_at')
     serializer_class = ReceiptSerializer
@@ -39,8 +39,14 @@ class ReceiptViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
         receipt = get_object_or_404(Receipt, pk=pk)
-        return FileResponse(receipt.pdf_file.open(), as_attachment=True, filename=f"receipt_{receipt.transaction.id}.pdf")
+        return FileResponse(
+            receipt.pdf_file.open(),
+            as_attachment=True,
+            filename=f"receipt_{receipt.transaction.id}.pdf"
+        )
 
+
+# ---------- Withdrawal Form ----------
 class WithdrawalFormViewSet(viewsets.ModelViewSet):
     queryset = WithdrawalForm.objects.all().order_by('-generated_at')
     serializer_class = WithdrawalFormSerializer
@@ -49,8 +55,14 @@ class WithdrawalFormViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
         withdrawal = get_object_or_404(WithdrawalForm, pk=pk)
-        return FileResponse(withdrawal.pdf_file.open(), as_attachment=True, filename=f"withdrawal_{withdrawal.transaction.id}.pdf")
+        return FileResponse(
+            withdrawal.pdf_file.open(),
+            as_attachment=True,
+            filename=f"withdrawal_{withdrawal.transaction.id}.pdf"
+        )
 
+
+# ---------- Edit History ----------
 class EditHistoryViewSet(viewsets.ModelViewSet):
     queryset = EditHistory.objects.all().order_by('-edited_at')
     serializer_class = EditHistorySerializer
