@@ -1,3 +1,5 @@
-# This file makes the settings directory a Python package
-# Can be empty, but this import makes dev settings default
-from .dev import *
+# This file makes the settings directory a Python package.
+# Default to importing from base settings; environment-specific settings
+# (e.g. dev.py, prod.py) can extend or override these explicitly.
+
+from .base import *  # noqa: F401,F403
