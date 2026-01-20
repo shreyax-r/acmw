@@ -4,30 +4,13 @@ from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
-from django_filters.rest_framework import DjangoFilterBackend
-from django.shortcuts import get_object_or_404
-from django.http import HttpResponse
-from django.utils import timezone
-import io
-from accounts.permissions import *
+from rest_framework import status
 
+from .models import Event, EventReport
+from .serializers import EventSerializer, EventReportSerializer
 
-from .models import Event, EventImage
-from .serializers import EventSerializer, EventImageSerializer
-# from .reports import EventReportGenerator
-
-
-class OrPermission(BasePermission):
-    """
-    Combine multiple permissions using OR logic.
-    """
-    def __init__(self, *perms):
-        self.perms = [perm() for perm in perms]
-
-    def has_permission(self, request, view):
-        return any(perm.has_permission(request, view) for perm in self.perms)
-
-
+#api endpoints
+#viewset -> create,update,delete,read
 class EventViewSet(viewsets.ModelViewSet):
     """
     ViewSet for Event CRUD operations
@@ -42,37 +25,19 @@ class EventViewSet(viewsets.ModelViewSet):
     """
     queryset = Event.objects.all()
     serializer_class = EventSerializer
-    parser_classes = [JSONParser, MultiPartParser, FormParser]
-    filter_backends = [DjangoFilterBackend]
-    filterset_fields = ['status', 'location', 'created_by']
-
-    def get_permissions(self):
-        if self.action in ['list', 'retrieve']:
-            # allow all authenticated users to view list and retrieve
-            return [IsAuthenticated()]
-        # For other actions, require user to have at least one role permission
-        return [OrPermission(IsTechnical, IsCoreCouncil, IsSecretary)]
-
+    permission_classes = [permissions.IsAuthenticated]
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 
-    def get_queryset(self):
-        queryset = Event.objects.select_related('created_by').distinct()
-        location = self.request.query_params.get('location')
-        my_events = self.request.query_params.get('my_events')
-        if location:
-            queryset = queryset.filter(location=location)
-        if my_events == 'true':
-            queryset = queryset.filter(created_by=self.request.user)
-        print("get_queryset count:", queryset.count())
-        print("get_queryset SQL:", queryset.query)
-        return queryset
-
-    @action(detail=True, methods=['post'], parser_classes=[MultiPartParser, FormParser])
-    def images(self, request, pk=None):
+#custom method
+    @action(detail=True, methods=["post"], url_path="upload-report")
+    def upload_report(self, request, pk=None):
         """
-        Upload image to specific event
-        POST /events/{id}/images/
+        Upload or replace the PDF report for this event.
+
+        Usage (multipart/form-data):
+            - field name: `pdf_file`
+            - value:      the PDF file to upload
         """
         event = self.get_object()
         serializer = EventImageSerializer(data=request.data, context={'request': request, 'event': event})

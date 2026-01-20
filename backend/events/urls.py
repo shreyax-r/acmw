@@ -1,7 +1,10 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from .views import EventViewSet
 
+from .views import EventViewSet, EventReportViewSet
+
+#which url goes to which view
+#router auto creates endpoints for each url
 router = DefaultRouter()
 router.register(r'events', EventViewSet, basename='event')
 

@@ -1,7 +1,9 @@
+#models - tables
+from django.conf import settings
 from django.db import models
 from django.contrib.auth import get_user_model
 
-
+#each class is a table
 class Event(models.Model):
     STATUS_CHOICES = [
         ('planned', 'Planned'),
@@ -9,7 +11,7 @@ class Event(models.Model):
         ('completed', 'Completed'),
         ('cancelled', 'Cancelled'),
     ]
-    
+#columns in tABLE
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True, null=True)
     date = models.DateTimeField()

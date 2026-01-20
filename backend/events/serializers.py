@@ -1,3 +1,4 @@
+#PYTHON OBJS -> JSON
 from rest_framework import serializers
 from .models import Event, EventImage
 
@@ -27,7 +28,9 @@ class EventSerializer(serializers.ModelSerializer):
     uploaded_images = serializers.ListField(
         child=serializers.ImageField(), write_only=True, required=False
     )
-    
+#from frontend u send a json with this data to 
+#serializer validates
+
     class Meta:
         model = Event
         fields = ['id', 'title', 'description', 'date', 'status', 'location', 

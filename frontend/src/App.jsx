@@ -17,7 +17,6 @@ function App() {
   return (
     <div style={{ padding: "20px", backgroundColor: "#f0f0f0", minHeight: "100vh" }}>
       <h1 style={{ color: "#880e4f" }}>ACM Council ERP</h1>
-      <p>React is working! Loading full app...</p>
       <ThemeProvider theme={theme}>
         <CssBaseline />
         <AuthProvider>
