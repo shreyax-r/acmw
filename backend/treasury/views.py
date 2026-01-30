@@ -35,6 +35,7 @@ class ReceiptViewSet(viewsets.ModelViewSet):
     queryset = Receipt.objects.all().order_by('-generated_at')
     serializer_class = ReceiptSerializer
     permission_classes = [permissions.IsAuthenticated]
+    parser_classes = (MultiPartParser, FormParser)
 
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
@@ -51,6 +52,7 @@ class WithdrawalFormViewSet(viewsets.ModelViewSet):
     queryset = WithdrawalForm.objects.all().order_by('-generated_at')
     serializer_class = WithdrawalFormSerializer
     permission_classes = [permissions.IsAuthenticated]
+    parser_classes = (MultiPartParser, FormParser)
 
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
