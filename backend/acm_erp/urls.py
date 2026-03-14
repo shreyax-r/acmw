@@ -18,9 +18,6 @@ from django.contrib import admin
 from django.conf import settings
 from django.shortcuts import redirect
 from django.conf.urls.static import static
-from django.conf import settings
-from django.shortcuts import redirect
-from django.conf.urls.static import static
 from django.urls import path, include
 
 
@@ -28,17 +25,10 @@ def root_redirect(request):
     return redirect("/home/")
 
 
-
-def root_redirect(request):
-    return redirect('/home/')
-
 urlpatterns = [
-    path('', root_redirect, name='root'),  # / → /home/
     path("admin/", admin.site.urls),
     path("", root_redirect, name="root"),  # / → /home/
     path("", include("accounts.urls")),
+    path("", include("treasury.urls")),
     path("", include("events.urls")),
-] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
-
-
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
