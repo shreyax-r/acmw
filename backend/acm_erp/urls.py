@@ -31,4 +31,5 @@ urlpatterns = [
     path("", include("accounts.urls")),
     path("", include("treasury.urls")),
     path("", include("events.urls")),
+    path("api/attendance/", include("attendance.urls")),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
