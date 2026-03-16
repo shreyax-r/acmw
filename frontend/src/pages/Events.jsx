@@ -1,675 +1,381 @@
+import { useEffect, useMemo, useState } from "react";
 import {
   Box,
   Typography,
-  List,
-  ListItemButton,
-  ListItemText,
-  Divider,
+  Paper,
   TextField,
-  Button,
-  Select,
   MenuItem,
-  FormControl,
-  InputLabel,
-  FormControlLabel,
-  Checkbox,
-  Chip,
+  Button,
+  Grid,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  IconButton,
+  CircularProgress,
+  Snackbar,
+  Alert,
 } from "@mui/material";
-import * as React from "react";
-import {
-  getEvents,
-  createEvent,
-  getEventById,
-  updateEvent,
-} from "../services/events";
-import axios from "axios";
-// MUI Date Picker
-import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
-import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
-import { DatePicker } from "@mui/x-date-pickers/DatePicker";
+import EditIcon from "@mui/icons-material/Edit";
+import DeleteIcon from "@mui/icons-material/Delete";
+import UploadIcon from "@mui/icons-material/Upload";
+import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
+import axios from "../utils/axios";
+
+const BRAND = "#9B1054";
+const BRAND_LIGHT = "#f9eef4";
+const BRAND_DARK = "#6e0039";
+
+const STATUS_OPTIONS = [
+  { value: "planned", label: "Planned" },
+  { value: "ongoing", label: "Ongoing" },
+  { value: "completed", label: "Completed" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+const emptyForm = {
+  title: "",
+  description: "",
+  date: "",
+  status: "planned",
+  location: "",
+  budget: "",
+  participants: "",
+  finalized: false,
+};
+
+function normalizeListResponse(data) {
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.results)) return data.results;
+  return [];
+}
 
 export default function Events() {
-  const [selectedId, setSelectedId] = React.useState(null);
-  const [events, setEvents] = React.useState([]);
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState(null);
-  const [selectedEvent, setSelectedEvent] = React.useState(null);
-  const [isEditing, setIsEditing] = React.useState(false);
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [uploadingId, setUploadingId] = useState(null);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [form, setForm] = useState(emptyForm);
+  const [editingEvent, setEditingEvent] = useState(null);
+  const [showForm, setShowForm] = useState(false);
 
-  // Create form
-  const [newTitle, setNewTitle] = React.useState("");
-  const [newDate, setNewDate] = React.useState(null);
-  const [creating, setCreating] = React.useState(false);
-  const [newImages, setNewImages] = React.useState([]);
+  const isEditMode = useMemo(() => Boolean(editingEvent), [editingEvent]);
 
-  // Image files for editing
-  const [editImages, setEditImages] = React.useState([]);
-
-  const [editReportFile, setEditReportFile] = React.useState(null);
-  const [imageFile, setImageFile] = React.useState(null);
-  const [reportFile, setReportFile] = React.useState(null);
-  
-  // Fetch events using getEvents()
-  React.useEffect(() => {
+  useEffect(() => {
+    let ignore = false;
     const fetchEvents = async () => {
+      setLoading(true);
+      setError("");
       try {
-        const data = await getEvents();
-        setEvents(data);
-        setLoading(false);
-      } catch (err) {
-        // Preserve UI while surfacing basic API error context
-        const status = err?.response?.status;
-        if (status === 401 || status === 403) {
-          setError("You are not authorized to view events. Please log in with the correct access.");
-        } else {
-          setError("Failed to load events. Please try again.");
-        }
-        setLoading(false);
+        const res = await axios.get("events/");
+        if (!ignore) setEvents(normalizeListResponse(res.data));
+      } catch {
+        if (!ignore) setError("Failed to load events.");
+      } finally {
+        if (!ignore) setLoading(false);
       }
     };
     fetchEvents();
+    return () => { ignore = true; };
   }, []);
 
-  // Select event
-  const handleSelect = async (id) => {
-    try {
-      const data = await getEventById(id);
-      setSelectedId(id);
-      setSelectedEvent(data);
-      setIsEditing(false);
-      setEditImages([]);
-    } catch (err) {
-      const status = err?.response?.status;
-      if (status === 401 || status === 403) {
-        setError("You are not authorized to view this event.");
-      } else {
-        setError("Failed to load event details. Please try again.");
-      }
-    }
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+    setError(""); setSuccess("");
   };
 
-  // Create new event
-  const handleCreate = async () => {
-    if (!newTitle || !newDate) return setError("Title & date required");
-    setCreating(true);
-    try {
-      const eventData = {
-        title: newTitle,
-        // Send full ISO 8601 datetime string expected by backend
-        date: newDate.toISOString(),
-        description: "",
-        status: "planned",
-      };
-      const created = await createEvent(eventData, newImages);
-      // Refresh events list to get latest data from backend
-      const freshData = await getEvents();
-      setEvents(freshData);
-
-      // Auto-select the new event for editing
-      setSelectedId(created.id);
-      setSelectedEvent(created);
-      setIsEditing(true);
-
-      setNewTitle("");
-      setNewDate(null);
-      setNewImages([]);
-      setError(null);
-    } catch (err) {
-      const status = err?.response?.status;
-      if (status === 400) {
-        const message = err?.response?.data?.detail || err?.response?.data;
-        setError(`Create failed: ${typeof message === 'string' ? message : 'Please check the title and date.'}`);
-      } else if (status === 401 || status === 403) {
-        setError("You are not allowed to create events.");
-      } else {
-        setError("Create failed. Please try again.");
-      }
-    } finally {
-      setCreating(false);
-    }
+  const handleEdit = (event) => {
+    setShowForm(true);
+    setEditingEvent(event);
+    setForm({
+      title: event.title || "",
+      description: event.description || "",
+      date: event.date ? event.date.slice(0, 16) : "",
+      status: event.status || "planned",
+      location: event.location || "",
+      budget: event.budget != null ? String(event.budget) : "",
+      participants: event.participants != null ? String(event.participants) : "",
+      finalized: Boolean(event.finalized),
+    });
+    setError(""); setSuccess("");
   };
 
-  // Update event
-  const handleUpdate = async (id, updated) => {
-    console.log("HANDLE UPDATE CALLED", id, updated);
-    try {
-      // Build clean payload with only defined editable fields; omit read-only fields
-      const payload = {};
-      if (updated.title !== undefined) payload.title = updated.title;
-      if (updated.date !== undefined && updated.date !== "") payload.date = updated.date;
-      if (updated.description !== undefined) payload.description = updated.description || "";
-      if (updated.status !== undefined) payload.status = updated.status;
-      if (updated.location !== undefined) payload.location = updated.location || "";
-      if (updated.budget !== undefined && updated.budget !== null) payload.budget = parseFloat(updated.budget) || 0;
-      if (updated.participants !== undefined && updated.participants !== null) payload.participants = parseInt(updated.participants) || 0;
-      if (updated.finalized !== undefined) payload.finalized = updated.finalized;
-
-      const updatedEvent = await updateEvent(id, payload, editImages);
-       // Upload PDF report if selected
-       if (editReportFile) {
-        try {
-          const formData = new FormData();
-          formData.append("pdf_file", editReportFile);
-      
-          await axios.post(
-            `${import.meta.env.VITE_API_BASE_URL}/events/${id}/upload-report/`,
-            formData,
-            { headers: { "Content-Type": "multipart/form-data",
-              Authorization: `Bearer ${localStorage.authToken}`,
-             } }
-          );
-      
-          setEditReportFile(null);
-        } catch (e) {
-          console.error("Report upload failed", e);
-          // event update should NOT fail because of report
-        }
-      }
-      
-        
-        
-      // Refresh events list to get latest data from backend
-      const freshData = await getEvents();
-      setEvents(freshData);
-      
-      // Reload the selected event to get updated data including images
-      const reloadedEvent = await getEventById(id);
-      setSelectedEvent(reloadedEvent);
-      setEditImages([]);
-      setIsEditing(false);
-    } catch (err) {
-      const status = err?.response?.status;
-      if (status === 400) {
-        const message = err?.response?.data?.detail || err?.response?.data;
-        setError(`Update failed: ${typeof message === 'string' ? message : 'Please check the title and date.'}`);
-      } else if (status === 401 || status === 403) {
-        setError("You are not allowed to update events.");
-      } else {
-        setError("Update failed. Please try again.");
-      }
-    }
+  const resetForm = () => {
+    setForm(emptyForm);
+    setEditingEvent(null);
+    setShowForm(false);
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return "";
+  const buildPayload = () => {
+    const payload = {
+      title: form.title.trim(),
+      description: form.description.trim() || null,
+      status: form.status || "planned",
+      location: form.location.trim() || null,
+      finalized: Boolean(form.finalized),
+    };
+    if (form.date) payload.date = form.date;
+    if (form.budget !== "") payload.budget = parseFloat(form.budget);
+    if (form.participants !== "") payload.participants = parseInt(form.participants, 10);
+    return payload;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true); setError(""); setSuccess("");
+    const payload = buildPayload();
     try {
-      return new Date(dateString).toLocaleString();
+      if (isEditMode) {
+        const res = await axios.patch(`events/${editingEvent.id}/`, payload);
+        setEvents((prev) => prev.map((ev) => (ev.id === editingEvent.id ? res.data : ev)));
+        setSuccess("Event updated successfully.");
+      } else {
+        const res = await axios.post("events/", payload);
+        setEvents((prev) => [...prev, res.data]);
+        setSuccess("Event created successfully.");
+      }
+      resetForm();
     } catch {
-      return dateString;
+      setError("Failed to save event.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  if (loading)
-    return (
-      <Typography sx={{ textAlign: "center", mt: 5 }}>Loading events...</Typography>
-    );
-  if (error)
-    return (
-      <Box sx={{ textAlign: "center", mt: 5 }}>
-        <Typography sx={{ color: "red", mb: 2 }}>{error}</Typography>
-        <Button
-          variant="outlined"
-          onClick={() => setError(null)}
-          sx={{ borderColor: "#d81b60", color: "#d81b60" }}
-        >
-          Dismiss
-        </Button>
-      </Box>
-    );
+  const handleDelete = async (eventId) => {
+    if (!window.confirm("Delete this event?")) return;
+    setError(""); setSuccess("");
+    try {
+      await axios.delete(`events/${eventId}/`);
+      setEvents((prev) => prev.filter((ev) => ev.id !== eventId));
+      if (editingEvent?.id === eventId) resetForm();
+      setSuccess("Event deleted.");
+    } catch {
+      setError("Failed to delete event.");
+    }
+  };
+
+  const handleUploadReport = async (eventId, file) => {
+    if (!file) return;
+    setUploadingId(eventId); setError(""); setSuccess("");
+    const formData = new FormData();
+    formData.append("image", file);
+    try {
+      await axios.post(`events/${eventId}/upload-report/`, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      setSuccess("Report uploaded successfully.");
+    } catch {
+      setError("Failed to upload report.");
+    } finally {
+      setUploadingId(null);
+    }
+  };
+
+  const inputSx = {
+    mb: 2,
+    "& .MuiOutlinedInput-root": {
+      borderRadius: "8px",
+      "&:hover fieldset": { borderColor: BRAND },
+      "&.Mui-focused fieldset": { borderColor: BRAND },
+    },
+    "& .MuiInputLabel-root.Mui-focused": { color: BRAND },
+  };
 
   return (
-    <Box sx={{ p: 3 }}>
-      {/* Heading */}
-      <Typography
-        variant="h3"
-        sx={{
-          color: "#fff",
-          fontWeight: "bold",
-          textAlign: "center",
-          p: { xs: 2, sm: 3 },
-          mt: 2,
-          background: "#880e4f",
-          borderRadius: 2,
-        }}
-      >
-        Events
-      </Typography>
+    <Box sx={{ p: { xs: 2, md: 4 }, bgcolor: "#fafafa", minHeight: "100vh" }}>
 
-      {/* Create form */}
-      <Box
-        sx={{
-          maxWidth: 500,
-          margin: "20px auto",
-          display: "flex",
-          gap: 1,
-          alignItems: "center",
-        }}
-      >
-        <TextField
-          size="small"
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
-          placeholder="Title"
-          fullWidth
-        />
-        <LocalizationProvider dateAdapter={AdapterDateFns}>
-          <DatePicker
-            label="Date"
-            value={newDate}
-            onChange={(date) => setNewDate(date)}
-            slotProps={{
-              textField: { size: "small", sx: { minWidth: 120 } },
-            }}
-          />
-        </LocalizationProvider>
-        <Button
-          variant="contained"
-          onClick={handleCreate}
-          disabled={creating}
-          sx={{
-            bgcolor: "#d81b60",
-            "&:hover": { bgcolor: "#9c1653" },
-            fontWeight: "bold",
-          }}
-        >
-          {creating ? "Creating..." : "Create"}
-        </Button>
+      {/* ── Page Header ── */}
+      <Box sx={{
+        mb: 4, borderRadius: 3, overflow: "hidden",
+        background: `linear-gradient(135deg, ${BRAND_DARK} 0%, ${BRAND} 60%, #c4206e 100%)`,
+        boxShadow: `0 8px 32px ${BRAND}40`,
+        position: "relative",
+      }}>
+        <Box sx={{ px: 4, py: 3 }}>
+          <Typography variant="h4" sx={{ color: "#fff", fontWeight: 800, letterSpacing: "-0.5px" }}>
+            Events
+          </Typography>
+          <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.75)", mt: 0.5 }}>
+            Manage and track all your club events
+          </Typography>
+        </Box>
+        <Box sx={{ position: "absolute", right: -30, top: -30, width: 160, height: 160, borderRadius: "50%", bgcolor: "rgba(255,255,255,0.07)" }} />
+        <Box sx={{ position: "absolute", right: 60, bottom: -40, width: 100, height: 100, borderRadius: "50%", bgcolor: "rgba(255,255,255,0.05)" }} />
       </Box>
 
-      {/* Events List */}
-      <Box
-        sx={{
-          width: "100%",
-          maxWidth: 500,
-          bgcolor: "background.paper",
-          margin: "auto",
-          mt: 1,
-          borderRadius: 2,
-          boxShadow: 3,
-        }}
-      >
-        <List component="nav">
-          {events.map((event) => (
-            <ListItemButton
-              key={event.id}
-              selected={selectedId === event.id}
-              onClick={() => handleSelect(event.id)}
-            >
-              <ListItemText
-                primary={event.title}
-                secondary={formatDate(event.date)}
-                primaryTypographyProps={{ fontWeight: "bold" }}
-              />
-            </ListItemButton>
-          ))}
-        </List>
-        <Divider />
-      </Box>
+      <Grid container spacing={3} direction="column">
 
-      {/* Selected Event */}
-      {selectedEvent && (
-        <Box
-          sx={{
-            maxWidth: 600,
-            margin: "20px auto",
-            p: 3,
-            bgcolor: "#ffe6f0",
-            borderRadius: 3,
-            boxShadow: "0 4px 24px rgba(136,14,79,0.10)",
-            color: "#9c1653",
-            border: "2px solid #f8bbd0",
-          }}
-        >
-          {!isEditing ? (
-            <>
-              <Typography
-                variant="h5"
-                sx={{ fontWeight: "bold", mb: 1, textAlign: "center" }}
-              >
-                {selectedEvent.title}
-              </Typography>
-              <Box sx={{ textAlign: "center", mb: 2 }}>
-                <Chip
-                  label={selectedEvent.status || "planned"}
-                  color={
-                    selectedEvent.status === "completed"
-                      ? "success"
-                      : selectedEvent.status === "ongoing"
-                      ? "warning"
-                      : selectedEvent.status === "cancelled"
-                      ? "error"
-                      : "default"
-                  }
-                  sx={{ mr: 1 }}
-                />
-                {selectedEvent.finalized && (
-                  <Chip label="Finalized" color="primary" size="small" />
-                )}
-              </Box>
-              <Typography
-                variant="body2"
-                sx={{ color: "#9c1653", mb: 1, textAlign: "center" }}
-              >
-                {formatDate(selectedEvent.date)}
-              </Typography>
-              {selectedEvent.location && (
-                <Typography sx={{ textAlign: "center", mb: 1 }}>
-                  Location: {selectedEvent.location}
+        {/* ── Event List ── */}
+        <Grid item xs={12} >
+          <Paper elevation={0} sx={{ borderRadius: 3, border: "1px solid #ececec", overflow: "hidden", boxShadow: "0 2px 16px rgba(0,0,0,0.06)" }}>
+            <Box sx={{ px: 3, py: 2, borderBottom: `3px solid ${BRAND}`, display: "flex", alignItems: "center", justifyContent: "space-between", bgcolor: "#fff" }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+               
+                <Typography variant="h6" sx={{ fontWeight: 700, color: "#1a1a2e" }}>
+                  Event List
                 </Typography>
-              )}
-              <Typography sx={{ textAlign: "center", mb: 2 }}>
-                {selectedEvent.description || "No description available."}
-              </Typography>
-              {(selectedEvent.budget !== undefined || selectedEvent.participants !== undefined) && (
-                <Box sx={{ textAlign: "center", mb: 2 }}>
-                  {selectedEvent.budget !== undefined && (
-                    <Typography variant="body2" sx={{ mb: 0.5 }}>
-                      Budget: ${parseFloat(selectedEvent.budget || 0).toFixed(2)}
-                    </Typography>
-                  )}
-                  {selectedEvent.participants !== undefined && (
-                    <Typography variant="body2">
-                      Participants: {selectedEvent.participants || 0}
-                    </Typography>
-                  )}
-                </Box>
-              )}
-              {/* Display existing images from backend */}
-              {selectedEvent.images && selectedEvent.images.length > 0 && (
-                <Box sx={{ mt: 2, mb: 2 }}>
-                  <Typography variant="body2" sx={{ mb: 1, fontWeight: "bold" }}>
-                    Images:
-                  </Typography>
-                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "center" }}>
-                    {selectedEvent.images.map((img) => (
-                      <Box
-                        key={img.id}
-                        component="img"
-                        src={img.image_url}
-                        alt={`Event image ${img.id}`}
-                        sx={{
-                          maxWidth: "150px",
-                          maxHeight: "150px",
-                          borderRadius: 1,
-                          border: "1px solid #f8bbd0",
-                        }}
-                      />
+              </Box>
+              {loading && <CircularProgress size={20} sx={{ color: BRAND }} />}
+            </Box>
+
+            {error && <Alert severity="error" sx={{ mx: 2, mt: 2, borderRadius: 2 }}>{error}</Alert>}
+
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow sx={{ bgcolor: "#fafafa" }}>
+                    {["Title", "Date", "Status", "Location", "Budget", "Actions"].map((h, i) => (
+                      <TableCell key={h} align={i === 5 ? "right" : "left"}
+                        sx={{ fontWeight: 700, fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "0.05em", color: "#666", py: 1.5, borderBottom: "2px solid #ececec" }}>
+                        {h}
+                      </TableCell>
                     ))}
-                  </Box>
-                </Box>
-              )}
-              {selectedEvent.report?.pdf_file && (
-                <Box sx={{ mt: 2, textAlign: "center" }}>
-                  <Button
-                    variant="outlined"
-                    component="a"
-                    href={selectedEvent.report.pdf_file}
-                    target="_blank"
-                    sx={{ borderColor: "#d81b60", color: "#d81b60" }}
-                  >
-                    Download Report
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {events.map((event) => (
+                    <TableRow key={event.id} hover sx={{
+                      "&:hover": { bgcolor: BRAND_LIGHT },
+                      transition: "background 0.15s",
+                      borderLeft: editingEvent?.id === event.id ? `3px solid ${BRAND}` : "3px solid transparent",
+                    }}>
+                      <TableCell sx={{ fontWeight: 600, color: "#1a1a2e", py: 1.5 }}>{event.title}</TableCell>
+                      <TableCell sx={{ color: "#555", fontSize: "0.82rem" }}>
+                        {event.date ? new Date(event.date).toLocaleString() : "—"}
+                      </TableCell>
+                      <TableCell sx={{ textTransform: "capitalize", fontSize: "0.82rem", color: "#555" }}>
+                        {event.status}
+                      </TableCell>
+                      <TableCell sx={{ color: "#555", fontSize: "0.82rem" }}>{event.location || "—"}</TableCell>
+                      <TableCell sx={{ color: "#555", fontSize: "0.82rem" }}>
+                        {event.budget != null ? `AED ${event.budget}` : "—"}
+                      </TableCell>
+                      <TableCell align="right">
+                        <IconButton size="small" onClick={() => handleEdit(event)}
+                          sx={{ color: BRAND, bgcolor: BRAND_LIGHT, mr: 0.5, width: 28, height: 28, "&:hover": { bgcolor: BRAND, color: "#fff" }, transition: "all 0.2s" }}>
+                          <EditIcon sx={{ fontSize: 14 }} />
+                        </IconButton>
+                        <IconButton size="small" onClick={() => handleDelete(event.id)}
+                          sx={{ color: "#c62828", bgcolor: "#fce4ec", mr: 0.5, width: 28, height: 28, "&:hover": { bgcolor: "#c62828", color: "#fff" }, transition: "all 0.2s" }}>
+                          <DeleteIcon sx={{ fontSize: 14 }} />
+                        </IconButton>
+                        <IconButton size="small" color="secondary" component="label"
+                          sx={{ color: "#1565c0", bgcolor: "#e8f4fd", width: 28, height: 28, "&:hover": { bgcolor: "#1565c0", color: "#fff" }, transition: "all 0.2s" }}>
+                          {uploadingId === event.id ? <CircularProgress size={14} /> : <UploadIcon sx={{ fontSize: 14 }} />}
+                          <input type="file" accept="image/*" hidden
+                            onChange={(e) => handleUploadReport(event.id, e.target.files?.[0])} />
+                        </IconButton>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {!loading && events.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={6} align="center" sx={{ py: 6, color: "#aaa" }}>
+                        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}>
+                          <AddCircleOutlineIcon sx={{ fontSize: 40, color: "#ddd" }} />
+                          <Typography variant="body2">No events yet. Create your first one!</Typography>
+                        </Box>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Paper>
+        </Grid>
+
+        {/* ── Form / Button ── */}
+        <Grid item xs={12} >
+          {!showForm ? (
+            <Button
+              variant="contained"
+              startIcon={<AddCircleOutlineIcon />}
+              onClick={() => setShowForm(true)}
+              sx={{
+                bgcolor: BRAND, borderRadius: 2, fontWeight: 700,
+                px: 3, py: 1.5, width: "100%",
+                "&:hover": { bgcolor: BRAND_DARK },
+                boxShadow: `0 4px 12px ${BRAND}50`,
+              }}
+            >
+              Create Event
+            </Button>
+          ) : (
+            <Paper component="form" onSubmit={handleSubmit} elevation={0}
+              sx={{ borderRadius: 3, border: "1px solid #ececec", overflow: "hidden", boxShadow: "0 2px 16px rgba(0,0,0,0.06)" }}>
+
+              <Box sx={{ px: 3, py: 2, background: `linear-gradient(135deg, ${BRAND_DARK}, ${BRAND})`, display: "flex", alignItems: "center", gap: 1 }}>
+                <AddCircleOutlineIcon sx={{ color: "rgba(255,255,255,0.8)", fontSize: 20 }} />
+                <Typography variant="h6" sx={{ color: "#fff", fontWeight: 700, fontSize: "1rem" }}>
+                  {isEditMode ? "Edit Event" : "Create Event"}
+                </Typography>
+              </Box>
+
+              <Box sx={{ p: 3 }}>
+                <TextField fullWidth label="Title" name="title" value={form.title}
+                  onChange={handleChange} required sx={inputSx} size="small" />
+
+                <TextField fullWidth label="Description" name="description" value={form.description}
+                  onChange={handleChange} multiline minRows={2} sx={inputSx} size="small" />
+
+                <TextField fullWidth label="Date & Time" name="date" type="datetime-local"
+                  value={form.date} onChange={handleChange}
+                  InputLabelProps={{ shrink: true }} sx={inputSx} size="small" />
+
+                <TextField select fullWidth label="Status" name="status" value={form.status}
+                  onChange={handleChange} sx={inputSx} size="small">
+                  {STATUS_OPTIONS.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
+                  ))}
+                </TextField>
+
+                <TextField fullWidth label="Location" name="location" value={form.location}
+                  onChange={handleChange} sx={inputSx} size="small" />
+
+                <Grid container spacing={1.5} sx={{ mb: 2 }}>
+                  <Grid item xs={6}>
+                    <TextField fullWidth label="Budget" name="budget" type="number"
+                      value={form.budget} onChange={handleChange}
+                      inputProps={{ min: 0, step: "0.01" }}
+                      sx={{ ...inputSx, mb: 0 }} size="small" />
+                  </Grid>
+                  <Grid item xs={6}>
+                    <TextField fullWidth label="Participants" name="participants" type="number"
+                      value={form.participants} onChange={handleChange}
+                      inputProps={{ min: 0, step: 1 }}
+                      sx={{ ...inputSx, mb: 0 }} size="small" />
+                  </Grid>
+                </Grid>
+
+                <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end", mt: 1 }}>
+                  <Button variant="outlined" onClick={resetForm} disabled={submitting}
+                    sx={{ borderColor: "#ddd", color: "#666", borderRadius: 2, "&:hover": { borderColor: BRAND, color: BRAND } }}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="contained" disabled={submitting}
+                    sx={{ bgcolor: BRAND, borderRadius: 2, fontWeight: 700, px: 3, "&:hover": { bgcolor: BRAND_DARK }, boxShadow: `0 4px 12px ${BRAND}50` }}>
+                    {submitting ? "Saving..." : isEditMode ? "Update" : "Create"}
                   </Button>
                 </Box>
-)}
-
-              <Box sx={{ textAlign: "center", mt: 2 }}>
-                <Button
-                  variant="contained"
-                  sx={{
-                    bgcolor: "#d81b60",
-                    "&:hover": { bgcolor: "#9c1653" },
-                    fontWeight: "bold",
-                  }}
-                  onClick={() => setIsEditing(true)}
-                >
-                  Edit
-                </Button>
               </Box>
-            </>
-          ) : (
-            <>
-              <Typography
-                variant="h5"
-                sx={{
-                  fontWeight: "bold",
-                  mb: 2,
-                  color: "#9c1653",
-                  textAlign: "center",
-                }}
-              >
-                Edit Event
-              </Typography>
-              <TextField
-                label="Title"
-                value={selectedEvent.title || ""}
-                onChange={(e) =>
-                  setSelectedEvent({ ...selectedEvent, title: e.target.value })
-                }
-                fullWidth
-                required
-                sx={{
-                  mb: 2,
-                  bgcolor: "#fff",
-                  borderRadius: 2,
-                  "& .MuiInputLabel-root": { color: "#d81b60" },
-                }}
-              />
-              <LocalizationProvider dateAdapter={AdapterDateFns}>
-                <DatePicker
-                  label="Date"
-                  value={selectedEvent.date ? new Date(selectedEvent.date) : null}
-                  onChange={(newDate) =>
-                    setSelectedEvent({
-                      ...selectedEvent,
-                      date: newDate ? newDate.toISOString() : "",
-                    })
-                  }
-                  slotProps={{
-                    textField: {
-                      fullWidth: true,
-                      required: true,
-                      sx: {
-                        mb: 2,
-                        bgcolor: "#fff",
-                        borderRadius: 2,
-                        "& .MuiInputLabel-root": { color: "#d81b60" },
-                      },
-                    },
-                  }}
-                />
-              </LocalizationProvider>
-              <FormControl fullWidth sx={{ mb: 2, bgcolor: "#fff", borderRadius: 2 }}>
-                <InputLabel sx={{ color: "#d81b60" }}>Status</InputLabel>
-                <Select
-                  value={selectedEvent.status || "planned"}
-                  label="Status"
-                  onChange={(e) =>
-                    setSelectedEvent({ ...selectedEvent, status: e.target.value })
-                  }
-                >
-                  <MenuItem value="planned">Planned</MenuItem>
-                  <MenuItem value="ongoing">Ongoing</MenuItem>
-                  <MenuItem value="completed">Completed</MenuItem>
-                  <MenuItem value="cancelled">Cancelled</MenuItem>
-                </Select>
-              </FormControl>
-              <TextField
-                label="Location"
-                value={selectedEvent.location || ""}
-                onChange={(e) =>
-                  setSelectedEvent({ ...selectedEvent, location: e.target.value })
-                }
-                fullWidth
-                sx={{
-                  mb: 2,
-                  bgcolor: "#fff",
-                  borderRadius: 2,
-                  "& .MuiInputLabel-root": { color: "#d81b60" },
-                }}
-              />
-              <TextField
-                label="Description"
-                value={selectedEvent.description || ""}
-                onChange={(e) =>
-                  setSelectedEvent({
-                    ...selectedEvent,
-                    description: e.target.value,
-                  })
-                }
-                fullWidth
-                multiline
-                rows={3}
-                sx={{
-                  mb: 2,
-                  bgcolor: "#fff",
-                  borderRadius: 2,
-                  "& .MuiInputLabel-root": { color: "#d81b60" },
-                }}
-              />
-              <TextField
-                label="Budget"
-                type="number"
-                value={selectedEvent.budget !== undefined ? selectedEvent.budget : ""}
-                onChange={(e) =>
-                  setSelectedEvent({
-                    ...selectedEvent,
-                    budget: e.target.value ? parseFloat(e.target.value) : 0,
-                  })
-                }
-                fullWidth
-                inputProps={{ step: "0.01", min: "0" }}
-                sx={{
-                  mb: 2,
-                  bgcolor: "#fff",
-                  borderRadius: 2,
-                  "& .MuiInputLabel-root": { color: "#d81b60" },
-                }}
-              />
-              <TextField
-                label="Participants"
-                type="number"
-                value={selectedEvent.participants !== undefined ? selectedEvent.participants : ""}
-                onChange={(e) =>
-                  setSelectedEvent({
-                    ...selectedEvent,
-                    participants: e.target.value ? parseInt(e.target.value) : 0,
-                  })
-                }
-                fullWidth
-                inputProps={{ min: "0" }}
-                sx={{
-                  mb: 2,
-                  bgcolor: "#fff",
-                  borderRadius: 2,
-                  "& .MuiInputLabel-root": { color: "#d81b60" },
-                }}
-              />
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={selectedEvent.finalized || false}
-                    onChange={(e) =>
-                      setSelectedEvent({
-                        ...selectedEvent,
-                        finalized: e.target.checked,
-                      })
-                    }
-                  />
-                }
-                label="Finalized"
-                sx={{ mb: 2 }}
-              />
-              <Box sx={{ mb: 2 }}>
-                <Button
-                  variant="outlined"
-                  component="label"
-                  fullWidth
-                  sx={{
-                    borderColor: "#d81b60",
-                    color: "#d81b60",
-                    "&:hover": { borderColor: "#9c1653", color: "#9c1653" },
-                  }}
-                >
-                  Upload Images
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    hidden
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files || []);
-                      setEditImages(files);
-                    }}
-                  />
-                </Button>
-                {editImages.length > 0 && (
-                  <Typography variant="caption" sx={{ mt: 1, display: "block" }}>
-                    {editImages.length} file(s) selected
-                  </Typography>
-                )}
-              </Box>
-              <Box sx={{ mb: 2 }}>
-                <Button
-                  variant="outlined"
-                  component="label"
-                  fullWidth
-                  sx={{
-                    borderColor: "#d81b60",
-                    color: "#d81b60",
-                    "&:hover": { borderColor: "#9c1653", color: "#9c1653" },
-                  }}
-                >
-                  Upload Report (PDF)
-                  <input
-                    type="file"
-                    accept="application/pdf"
-                    hidden
-                    onChange={(e) => setEditReportFile(e.target.files[0])}
-                  />
-                </Button>
-                {editReportFile && (
-                  <Typography variant="caption" sx={{ mt: 1, display: "block" }}>
-                    Selected report: {editReportFile.name}
-                  </Typography>
-                )}
-              </Box>
-
-              <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end" }}>
-                <Button
-                  variant="outlined"
-                  sx={{
-                    borderColor: "#d81b60",
-                    color: "#d81b60",
-                    "&:hover": { borderColor: "#9c1653", color: "#9c1653" },
-                  }}
-                  onClick={() => {
-                    setIsEditing(false);
-                    setEditImages([]);
-                    // Reload event to discard changes
-                    handleSelect(selectedEvent.id);
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="contained"
-                  sx={{
-                    bgcolor: "#d81b60",
-                    "&:hover": { bgcolor: "#9c1653" },
-                    fontWeight: "bold",
-                  }}
-                  onClick={() => {
-                    console.log("SAVE CLICKED", selectedEvent);
-                    handleUpdate(selectedEvent.id, selectedEvent);
-                  }}
-                >
-                  Save Changes
-                </Button>
-              </Box>
-            </>
+            </Paper>
           )}
-        </Box>
-      )}
+        </Grid>
+
+      </Grid>
+
+      <Snackbar open={Boolean(success)} autoHideDuration={3000} onClose={() => setSuccess("")}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
+        <Alert onClose={() => setSuccess("")} severity="success" sx={{ width: "100%", borderRadius: 2 }}>
+          {success}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }
