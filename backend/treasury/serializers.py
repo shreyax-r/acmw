@@ -6,21 +6,24 @@ class TransactionSerializer(serializers.ModelSerializer):
         model = Transaction
         fields = '__all__'
 
-    def validate_approved(self, value):
+    def validate_status(self, value):
         user = self.context['request'].user
-        if value and not user.is_staff:
-            raise serializers.ValidationError("Only admins can approve transactions.")
+        if value in ['APPROVED', 'REJECTED'] and not user.is_staff:
+            raise serializers.ValidationError("Only admins can approve/reject transactions.")
         return value
+
 
 class ReceiptSerializer(serializers.ModelSerializer):
     class Meta:
         model = Receipt
         fields = '__all__'
 
+
 class WithdrawalFormSerializer(serializers.ModelSerializer):
     class Meta:
         model = WithdrawalForm
         fields = '__all__'
+
 
 class EditHistorySerializer(serializers.ModelSerializer):
     class Meta:
