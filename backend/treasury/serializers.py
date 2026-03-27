@@ -12,19 +12,20 @@ class TransactionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Only admins can approve/reject transactions.")
         return value
 
+
 class ReceiptSerializer(serializers.ModelSerializer):
     class Meta:
         model = Receipt
         fields = '__all__'
+
 
 class WithdrawalFormSerializer(serializers.ModelSerializer):
     class Meta:
         model = WithdrawalForm
         fields = '__all__'
 
+
 class EditHistorySerializer(serializers.ModelSerializer):
     class Meta:
         model = EditHistory
         fields = '__all__'
-
-

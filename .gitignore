@@ -210,3 +210,21 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 node_modules/
+# Django / Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+venv/
+
+# Django database
+db.sqlite3
+backend/db.sqlite3
+
+# Django media files
+media/
+backend/media/
+
+# Django migration cache
+*/migrations/__pycache__/

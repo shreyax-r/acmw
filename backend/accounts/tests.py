@@ -47,7 +47,6 @@ class AccountsAPITest(TestCase):
         url = reverse('logout')
         tokens = self.get_tokens_for_user(self.user)
         self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + tokens['access'])
-      
         response = self.client.post(url, {}, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('error', response.data)
@@ -75,8 +74,7 @@ class AccountsAPITest(TestCase):
         self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + tokens['access'])
         response = self.client.get(url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-      
-        self.assertIn('username', response.data) or self.assertIn('email', response.data)
+        self.assertTrue('username' in response.data or 'email' in response.data)
 
     def test_home_unauthorized(self):
         url = reverse('home')
@@ -97,7 +95,7 @@ class AccountsAPITest(TestCase):
         self.assertIn('message', response.data)
         self.assertEqual(response.data['message'], 'Password changed successfully')
 
-        
+        # Try logging in with new password
         login_url = reverse('login')
         login_data = {'username': 'testuser', 'password': 'newpass456'}
         login_response = self.client.post(login_url, login_data, format='json')
@@ -124,7 +122,6 @@ class AccountsAPITest(TestCase):
         data = {
             'old_password': 'password123',
             'new_password': 'newpass456'
-            
         }
         response = self.client.post(url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -137,7 +134,6 @@ class AccountsAPITest(TestCase):
             'old_password': 'password123',
             'new_password': 'newpass456',
             'refresh_token': 'sometoken'
-
+        }
         response = self.client.post(url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-
