@@ -320,7 +320,7 @@ const [bulkResult, setBulkResult] = useState(null);
         disabled={bulkUploading}
         sx={{ mb: 2, ml: 1, borderColor: BRAND, color: BRAND, borderRadius: 2, fontWeight: 700 }}
       >
-        {bulkUploading ? "Uploading..." : "Bulk Upload Excel"}
+        {bulkUploading ? "Uploading..." : "Upload Excel File"}
         <input type="file" accept=".xlsx,.xls" hidden onChange={handleBulkUpload} />
       </Button>
 

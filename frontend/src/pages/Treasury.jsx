@@ -3,7 +3,7 @@ import {
   Box, Typography, Paper, TextField, MenuItem, Button,
   Grid, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, IconButton, CircularProgress,
-  Alert, Snackbar,
+  Alert, Snackbar, Chip,
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
@@ -21,6 +21,12 @@ const TYPE_OPTIONS = [
   { value: "DEBIT", label: "Debit" },
 ];
 
+const STATUS_COLOR = {
+  PENDING:  { color: "#b45309", bg: "#fef3c7" },
+  APPROVED: { color: "#2e7d32", bg: "#e8f5e9" },
+  REJECTED: { color: "#c62828", bg: "#fce4ec" },
+};
+
 function normalizeListResponse(data) {
   if (Array.isArray(data)) return data;
   if (data && Array.isArray(data.results)) return data.results;
@@ -34,6 +40,8 @@ const emptyForm = {
   event: "",
   payer: "",
   notes: "",
+  delete_receipt: false,
+  delete_withdrawal: false,
 };
 
 const inputSx = {
@@ -47,23 +55,30 @@ const inputSx = {
 };
 
 export default function Treasury() {
-  const [transactions, setTransactions] = useState([]);
-  const [receipts, setReceipts] = useState([]);
-  const [withdrawals, setWithdrawals] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(emptyForm);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [transactions, setTransactions]   = useState([]);
+  const [receipts, setReceipts]           = useState([]);
+  const [withdrawals, setWithdrawals]     = useState([]);
+  const [loading, setLoading]             = useState(false);
+  const [submitting, setSubmitting]       = useState(false);
+  const [editing, setEditing]             = useState(null);
+  const [showForm, setShowForm]           = useState(false);
+  const [form, setForm]                   = useState(emptyForm);
+  const [error, setError]                 = useState("");
+  const [success, setSuccess]             = useState("");
 
-  // ── Fetch all data on mount ──
+  // ── helpers ──────────────────────────────────────────────────────────────
+  const getReceipt    = (txId) => receipts.find((r) => r.transaction === txId);
+  const getWithdrawal = (txId) => withdrawals.find((w) => w.transaction === txId);
+
+  // Returns true only if the row exists AND has an actual file stored
+  const hasReceiptFile    = (txId) => { const r = getReceipt(txId);    return !!(r && r.receipt_file); };
+  const hasWithdrawalFile = (txId) => { const w = getWithdrawal(txId); return !!(w && w.withdrawal_file); };
+
+  // ── initial load ──────────────────────────────────────────────────────────
   useEffect(() => {
     let ignore = false;
     const fetchAll = async () => {
-      setLoading(true);
-      setError("");
+      setLoading(true); setError("");
       try {
         const [txRes, receiptsRes, withdrawalsRes] = await Promise.all([
           axios.get("treasury/transactions/"),
@@ -85,6 +100,7 @@ export default function Treasury() {
     return () => { ignore = true; };
   }, []);
 
+  // ── form helpers ──────────────────────────────────────────────────────────
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -94,14 +110,42 @@ export default function Treasury() {
   const resetForm = () => { setForm(emptyForm); setEditing(null); setShowForm(false); };
 
   const buildPayload = () => ({
-    transaction_type: form.transaction_type,
-    amount: form.amount ? parseFloat(form.amount) : 0,
-    purpose: form.purpose.trim(),
-    event: form.event.trim() || null,
-    payer: form.payer.trim() || null,
-    notes: form.notes.trim() || "",
+    transaction_type:   form.transaction_type,
+    amount:             form.amount ? parseFloat(form.amount) : 0,
+    purpose:            form.purpose.trim(),
+    event:              form.event.trim()  || null,
+    payer:              form.payer.trim()  || null,
+    notes:              form.notes.trim()  || "",
+    delete_receipt:     form.delete_receipt    || false,
+    delete_withdrawal:  form.delete_withdrawal || false,
   });
 
+  // ── sync receipt/withdrawal state from PATCH response ────────────────────
+  const syncFilesFromResponse = (responseData) => {
+    const { _receipt, _withdrawal } = responseData;
+
+    if (_receipt !== undefined) {
+      setReceipts((prev) => {
+        const exists = prev.find((r) => r.id === _receipt?.id || r.transaction === _receipt?.transaction);
+        if (!_receipt) return prev; // shouldn't happen but guard
+        return exists
+          ? prev.map((r) => (r.id === _receipt.id ? _receipt : r))
+          : [...prev, _receipt];
+      });
+    }
+
+    if (_withdrawal !== undefined) {
+      setWithdrawals((prev) => {
+        const exists = prev.find((w) => w.id === _withdrawal?.id || w.transaction === _withdrawal?.transaction);
+        if (!_withdrawal) return prev;
+        return exists
+          ? prev.map((w) => (w.id === _withdrawal.id ? _withdrawal : w))
+          : [...prev, _withdrawal];
+      });
+    }
+  };
+
+  // ── submit (create / update) ──────────────────────────────────────────────
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true); setError(""); setSuccess("");
@@ -110,10 +154,18 @@ export default function Treasury() {
       if (editing) {
         const res = await axios.patch(`treasury/transactions/${editing.id}/`, payload);
         setTransactions((prev) => prev.map((tx) => (tx.id === editing.id ? res.data : tx)));
+        syncFilesFromResponse(res.data);
         setSuccess("Transaction updated.");
       } else {
         const res = await axios.post("treasury/transactions/", payload);
         setTransactions((prev) => [res.data, ...prev]);
+        // Backend signal auto-creates receipt + withdrawal — re-fetch both
+        const [receiptsRes, withdrawalsRes] = await Promise.all([
+          axios.get("treasury/receipts/"),
+          axios.get("treasury/withdrawals/"),
+        ]);
+        setReceipts(normalizeListResponse(receiptsRes.data));
+        setWithdrawals(normalizeListResponse(withdrawalsRes.data));
         setSuccess("Transaction created.");
       }
       resetForm();
@@ -128,12 +180,13 @@ export default function Treasury() {
     setShowForm(true);
     setEditing(tx);
     setForm({
+      ...emptyForm,
       transaction_type: tx.transaction_type || "CREDIT",
-      amount: tx.amount != null ? String(tx.amount) : "",
-      purpose: tx.purpose || "",
-      event: tx.event || "",
-      payer: tx.payer || "",
-      notes: tx.notes || "",
+      amount:           tx.amount != null ? String(tx.amount) : "",
+      purpose:          tx.purpose || tx.description || "",
+      event:            tx.event  || "",
+      payer:            tx.payer  || "",
+      notes:            tx.notes  || "",
     });
   };
 
@@ -143,8 +196,8 @@ export default function Treasury() {
     try {
       await axios.delete(`treasury/transactions/${id}/`);
       setTransactions((prev) => prev.filter((tx) => tx.id !== id));
-      setReceipts((prev) => prev.filter((r) => r.transaction !== id));
-      setWithdrawals((prev) => prev.filter((w) => w.transaction !== id));
+      setReceipts((prev)     => prev.filter((r)  => r.transaction !== id));
+      setWithdrawals((prev)  => prev.filter((w)  => w.transaction !== id));
       if (editing?.id === id) resetForm();
       setSuccess("Transaction deleted.");
     } catch {
@@ -152,53 +205,67 @@ export default function Treasury() {
     }
   };
 
-  // ── Upload receipt PDF for a transaction ──
+  // ── file uploads (from table row) ─────────────────────────────────────────
   const handleUploadReceipt = async (transactionId, file) => {
     try {
       const formData = new FormData();
       formData.append("transaction", transactionId);
-      formData.append("pdf_file", file);
-      const res = await axios.post("treasury/receipts/", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      setReceipts((prev) => [...prev, res.data]);
+      formData.append("receipt_file", file);
+
+      // If a Receipt row already exists (file was deleted), use PATCH; otherwise POST
+      const existing = getReceipt(transactionId);
+      const res = existing
+        ? await axios.patch(`treasury/receipts/${existing.id}/`, formData, { headers: { "Content-Type": "multipart/form-data" } })
+        : await axios.post("treasury/receipts/", formData, { headers: { "Content-Type": "multipart/form-data" } });
+
+      setReceipts((prev) =>
+        existing
+          ? prev.map((r) => (r.transaction === transactionId ? res.data : r))
+          : [...prev, res.data]
+      );
       setSuccess("Receipt uploaded.");
     } catch {
       setError("Failed to upload receipt.");
     }
   };
 
-  // ── Upload withdrawal form PDF ──
   const handleUploadWithdrawal = async (transactionId, file) => {
     try {
       const formData = new FormData();
       formData.append("transaction", transactionId);
-      formData.append("pdf_file", file);
-      const res = await axios.post("treasury/withdrawals/", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      setWithdrawals((prev) => [...prev, res.data]);
+      formData.append("withdrawal_file", file);
+
+      const existing = getWithdrawal(transactionId);
+      const res = existing
+        ? await axios.patch(`treasury/withdrawals/${existing.id}/`, formData, { headers: { "Content-Type": "multipart/form-data" } })
+        : await axios.post("treasury/withdrawals/", formData, { headers: { "Content-Type": "multipart/form-data" } });
+
+      setWithdrawals((prev) =>
+        existing
+          ? prev.map((w) => (w.transaction === transactionId ? res.data : w))
+          : [...prev, res.data]
+      );
       setSuccess("Withdrawal form uploaded.");
     } catch {
       setError("Failed to upload withdrawal form.");
     }
   };
+
   const handleDownload = async (url, filename) => {
     try {
-      const res = await axios.get(url, { responseType: "blob" });
+      const res  = await axios.get(url, { responseType: "blob" });
       const blob = new Blob([res.data], { type: "application/pdf" });
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
+      link.href     = URL.createObjectURL(blob);
       link.download = filename;
       link.click();
       URL.revokeObjectURL(link.href);
     } catch {
       setError("Failed to download file.");
     }
-};
-  const getReceipt = (txId) => receipts.find((r) => r.transaction === txId);
-  const getWithdrawal = (txId) => withdrawals.find((w) => w.transaction === txId);
+  };
 
+  // ── summary numbers ───────────────────────────────────────────────────────
   const totalCredit = transactions
     .filter((tx) => tx.transaction_type === "CREDIT")
     .reduce((sum, tx) => sum + parseFloat(tx.amount || 0), 0);
@@ -207,6 +274,10 @@ export default function Treasury() {
     .reduce((sum, tx) => sum + parseFloat(tx.amount || 0), 0);
   const balance = totalCredit - totalDebit;
 
+  // ── shared upload-button style ────────────────────────────────────────────
+  const uploadBtnSx = { color: BRAND, bgcolor: BRAND_LIGHT, width: 28, height: 28, "&:hover": { bgcolor: BRAND, color: "#fff" } };
+  const downloadBtnSx = { color: "#2e7d32", bgcolor: "#e8f5e9", width: 28, height: 28, "&:hover": { bgcolor: "#2e7d32", color: "#fff" } };
+
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, bgcolor: "#fafafa", minHeight: "100vh" }}>
 
@@ -214,19 +285,20 @@ export default function Treasury() {
       <Box sx={{
         mb: 4, borderRadius: 3, overflow: "hidden",
         background: `linear-gradient(135deg, ${BRAND_DARK} 0%, ${BRAND} 60%, #c4206e 100%)`,
-        boxShadow: `0 8px 32px ${BRAND}40`,
-        position: "relative",
+        boxShadow: `0 8px 32px ${BRAND}40`, position: "relative",
       }}>
         <Box sx={{ px: 4, py: 3 }}>
           <Typography variant="h4" sx={{ color: "#fff", fontWeight: 800, letterSpacing: "-0.5px" }}>
             Treasury
           </Typography>
           <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.75)", mt: 0.5 }}>
-            Balance: AED {balance.toFixed(2)} &nbsp;|&nbsp; Credits: AED {totalCredit.toFixed(2)} &nbsp;|&nbsp; Debits: AED {totalDebit.toFixed(2)}
+            Balance: AED {balance.toFixed(2)} &nbsp;|&nbsp;
+            Credits: AED {totalCredit.toFixed(2)} &nbsp;|&nbsp;
+            Debits: AED {totalDebit.toFixed(2)}
           </Typography>
         </Box>
-        <Box sx={{ position: "absolute", right: -30, top: -30, width: 160, height: 160, borderRadius: "50%", bgcolor: "rgba(255,255,255,0.07)" }} />
-        <Box sx={{ position: "absolute", right: 60, bottom: -40, width: 100, height: 100, borderRadius: "50%", bgcolor: "rgba(255,255,255,0.05)" }} />
+        <Box sx={{ position: "absolute", right: -30, top: -30,  width: 160, height: 160, borderRadius: "50%", bgcolor: "rgba(255,255,255,0.07)" }} />
+        <Box sx={{ position: "absolute", right:  60, bottom: -40, width: 100, height: 100, borderRadius: "50%", bgcolor: "rgba(255,255,255,0.05)" }} />
       </Box>
 
       {error && <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>{error}</Alert>}
@@ -254,35 +326,40 @@ export default function Treasury() {
                 </TableHead>
                 <TableBody>
                   {transactions.map((tx) => {
-                    const receipt = getReceipt(tx.id);
-                    const withdrawal = getWithdrawal(tx.id);
+                    const statusStyle = STATUS_COLOR[tx.status] || STATUS_COLOR.PENDING;
+                    const receipt     = getReceipt(tx.id);
+                    const withdrawal  = getWithdrawal(tx.id);
+                    const rFile       = hasReceiptFile(tx.id);
+                    const wFile       = hasWithdrawalFile(tx.id);
                     return (
                       <TableRow key={tx.id} hover sx={{
-                        "&:hover": { bgcolor: BRAND_LIGHT },
-                        transition: "background 0.15s",
+                        "&:hover": { bgcolor: BRAND_LIGHT }, transition: "background 0.15s",
                         borderLeft: editing?.id === tx.id ? `3px solid ${BRAND}` : "3px solid transparent",
                       }}>
                         <TableCell sx={{ fontSize: "0.82rem", color: "#555" }}>
                           {tx.created_at ? new Date(tx.created_at).toLocaleDateString() : "—"}
                         </TableCell>
                         <TableCell sx={{ fontSize: "0.82rem", color: "#555" }}>{tx.transaction_type}</TableCell>
-                        <TableCell sx={{ fontSize: "0.85rem", color: tx.transaction_type === "CREDIT" ? "#2e7d32" : "#c62828", fontWeight: 600 }}>
+                        <TableCell sx={{ fontSize: "0.85rem", fontWeight: 600, color: tx.transaction_type === "CREDIT" ? "#2e7d32" : "#c62828" }}>
                           {tx.transaction_type === "CREDIT" ? "+" : "-"}AED {parseFloat(tx.amount).toFixed(2)}
                         </TableCell>
-                        <TableCell sx={{ fontWeight: 500, color: "#555", fontSize: "0.82rem" }}>{tx.purpose}</TableCell>
-                        <TableCell sx={{ fontSize: "0.82rem", color: "#555" }}>{tx.status || "—"}</TableCell>
-
-                        {/* Receipt */}
+                        <TableCell sx={{ fontWeight: 500, color: "#555", fontSize: "0.82rem" }}>
+                          {tx.purpose || tx.description || "—"}
+                        </TableCell>
                         <TableCell>
-                          {receipt ? (
-                            <IconButton size="small"
-                              onClick={() => handleDownload(`treasury/receipts/${receipt.id}/download/`, `receipt_${tx.id}.pdf`)}
-                              sx={{ color: "#2e7d32", bgcolor: "#e8f5e9", width: 28, height: 28, "&:hover": { bgcolor: "#2e7d32", color: "#fff" } }}>
+                          <Chip label={tx.status || "PENDING"} size="small"
+                            sx={{ fontSize: "0.7rem", fontWeight: 700, height: 20, color: statusStyle.color, bgcolor: statusStyle.bg }} />
+                        </TableCell>
+
+                        {/* Receipt cell */}
+                        <TableCell>
+                          {rFile ? (
+                            <IconButton size="small" sx={downloadBtnSx}
+                              onClick={() => handleDownload(`treasury/receipts/${receipt.id}/download/`, `receipt_${tx.id}.pdf`)}>
                               <DownloadIcon sx={{ fontSize: 14 }} />
                             </IconButton>
                           ) : (
-                            <IconButton size="small" component="label"
-                              sx={{ color: BRAND, bgcolor: BRAND_LIGHT, width: 28, height: 28, "&:hover": { bgcolor: BRAND, color: "#fff" } }}>
+                            <IconButton size="small" component="label" sx={uploadBtnSx}>
                               <UploadFileIcon sx={{ fontSize: 14 }} />
                               <input type="file" accept=".pdf" hidden
                                 onChange={(e) => e.target.files[0] && handleUploadReceipt(tx.id, e.target.files[0])} />
@@ -290,17 +367,15 @@ export default function Treasury() {
                           )}
                         </TableCell>
 
-                        {/* Withdrawal */}
+                        {/* Withdrawal cell */}
                         <TableCell>
-                          {withdrawal ? (
-                            <IconButton size="small"
-                              onClick={() => handleDownload(`treasury/withdrawals/${withdrawal.id}/download/`, `withdrawal_${tx.id}.pdf`)}
-                              sx={{ color: "#2e7d32", bgcolor: "#e8f5e9", width: 28, height: 28, "&:hover": { bgcolor: "#2e7d32", color: "#fff" } }}>
+                          {wFile ? (
+                            <IconButton size="small" sx={downloadBtnSx}
+                              onClick={() => handleDownload(`treasury/withdrawals/${withdrawal.id}/download/`, `withdrawal_${tx.id}.pdf`)}>
                               <DownloadIcon sx={{ fontSize: 14 }} />
                             </IconButton>
                           ) : (
-                            <IconButton size="small" component="label"
-                              sx={{ color: BRAND, bgcolor: BRAND_LIGHT, width: 28, height: 28, "&:hover": { bgcolor: BRAND, color: "#fff" } }}>
+                            <IconButton size="small" component="label" sx={uploadBtnSx}>
                               <UploadFileIcon sx={{ fontSize: 14 }} />
                               <input type="file" accept=".pdf" hidden
                                 onChange={(e) => e.target.files[0] && handleUploadWithdrawal(tx.id, e.target.files[0])} />
@@ -387,6 +462,81 @@ export default function Treasury() {
                       multiline minRows={1} size="small" sx={inputSx} />
                   </Grid>
                 </Grid>
+
+                {/* ── File management inside edit form ── */}
+                {editing && (
+                  <Box sx={{ mt: 1, mb: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
+
+                    {/* Receipt row */}
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, p: 1.5, borderRadius: 2, bgcolor: "#f5f5f5", border: "1px solid #e0e0e0" }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 80 }}>Receipt</Typography>
+                      {form.delete_receipt ? (
+                        // Marked for deletion — show undo + upload-on-save note
+                        <>
+                          <Chip label="Will be deleted on save" size="small" sx={{ color: "#c62828", bgcolor: "#fce4ec", fontWeight: 600 }} />
+                          <Button size="small" onClick={() => setForm((p) => ({ ...p, delete_receipt: false }))}
+                            sx={{ textTransform: "none", color: BRAND }}>
+                            Undo
+                          </Button>
+                        </>
+                      ) : hasReceiptFile(editing.id) ? (
+                        // File exists — offer download or delete
+                        <>
+                          <IconButton size="small" sx={downloadBtnSx}
+                            onClick={() => { const r = getReceipt(editing.id); handleDownload(`treasury/receipts/${r.id}/download/`, `receipt_${editing.id}.pdf`); }}>
+                            <DownloadIcon sx={{ fontSize: 14 }} />
+                          </IconButton>
+                          <Button size="small" color="error" onClick={() => setForm((p) => ({ ...p, delete_receipt: true }))}
+                            sx={{ textTransform: "none" }}>
+                            Delete
+                          </Button>
+                        </>
+                      ) : (
+                        // No file — offer upload
+                        <Button size="small" component="label" startIcon={<UploadFileIcon sx={{ fontSize: 14 }} />}
+                          sx={{ textTransform: "none", color: BRAND }}>
+                          Upload PDF
+                          <input type="file" accept=".pdf" hidden
+                            onChange={(e) => e.target.files[0] && handleUploadReceipt(editing.id, e.target.files[0])} />
+                        </Button>
+                      )}
+                    </Box>
+
+                    {/* Withdrawal row */}
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, p: 1.5, borderRadius: 2, bgcolor: "#f5f5f5", border: "1px solid #e0e0e0" }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 80 }}>Withdrawal</Typography>
+                      {form.delete_withdrawal ? (
+                        <>
+                          <Chip label="Will be deleted on save" size="small" sx={{ color: "#c62828", bgcolor: "#fce4ec", fontWeight: 600 }} />
+                          <Button size="small" onClick={() => setForm((p) => ({ ...p, delete_withdrawal: false }))}
+                            sx={{ textTransform: "none", color: BRAND }}>
+                            Undo
+                          </Button>
+                        </>
+                      ) : hasWithdrawalFile(editing.id) ? (
+                        <>
+                          <IconButton size="small" sx={downloadBtnSx}
+                            onClick={() => { const w = getWithdrawal(editing.id); handleDownload(`treasury/withdrawals/${w.id}/download/`, `withdrawal_${editing.id}.pdf`); }}>
+                            <DownloadIcon sx={{ fontSize: 14 }} />
+                          </IconButton>
+                          <Button size="small" color="error" onClick={() => setForm((p) => ({ ...p, delete_withdrawal: true }))}
+                            sx={{ textTransform: "none" }}>
+                            Delete
+                          </Button>
+                        </>
+                      ) : (
+                        <Button size="small" component="label" startIcon={<UploadFileIcon sx={{ fontSize: 14 }} />}
+                          sx={{ textTransform: "none", color: BRAND }}>
+                          Upload PDF
+                          <input type="file" accept=".pdf" hidden
+                            onChange={(e) => e.target.files[0] && handleUploadWithdrawal(editing.id, e.target.files[0])} />
+                        </Button>
+                      )}
+                    </Box>
+
+                  </Box>
+                )}
+
                 <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end" }}>
                   <Button variant="outlined" onClick={resetForm} disabled={submitting}
                     sx={{ borderColor: "#ddd", color: "#666", borderRadius: 2, "&:hover": { borderColor: BRAND, color: BRAND } }}>

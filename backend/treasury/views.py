@@ -1,14 +1,8 @@
-from django.shortcuts import get_object_or_404
 from django.http import FileResponse
-from rest_framework import viewsets, permissions, status
+from rest_framework import viewsets, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import BasePermission
-from rest_framework.parsers import MultiPartParser, FormParser
-from django.utils.timezone import now
-from io import BytesIO
-from reportlab.pdfgen import canvas
-from django.core.files.base import ContentFile
+from rest_framework import status
 
 from .models import Transaction, Receipt, WithdrawalForm, EditHistory
 from .serializers import (
@@ -19,142 +13,99 @@ from .serializers import (
 )
 
 
-# ---------- Custom Permissions ----------
-class IsTreasuryAdmin(BasePermission):
-    """
-    Allows access only to treasury admins (staff users).
-    """
-    def has_permission(self, request, view):
-        return request.user and request.user.is_staff
-
-
-# ---------- Transaction ----------
 class TransactionViewSet(viewsets.ModelViewSet):
-    queryset = Transaction.objects.all().order_by('-created_at')
     serializer_class = TransactionSerializer
     permission_classes = [permissions.IsAuthenticated]
 
-    @action(detail=True, methods=['get'])
-    def download_receipt(self, request, pk=None):
-        transaction = get_object_or_404(Transaction, pk=pk)
-        receipt = transaction.receipt
-        return FileResponse(
-            receipt.pdf_file.open(),
-            as_attachment=True,
-            filename=f"receipt_{transaction.id}.pdf"
-        )
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_staff:
+            return Transaction.objects.all().order_by('-created_at')
+        return Transaction.objects.filter(user=user).order_by('-created_at')
 
-    @action(detail=True, methods=['get'])
-    def download_withdrawal(self, request, pk=None):
-        transaction = get_object_or_404(Transaction, pk=pk)
-        withdrawal = transaction.withdrawal_form
-        return FileResponse(
-            withdrawal.pdf_file.open(),
-            as_attachment=True,
-            filename=f"withdrawal_{transaction.id}.pdf"
-        )
+    def partial_update(self, request, *args, **kwargs):
+        """
+        Handles PATCH. Supports two extra flags:
+          - delete_receipt: true    → clears receipt file (keeps Receipt row so
+                                      frontend can immediately show upload button)
+          - delete_withdrawal: true → clears withdrawal file (same logic)
 
-    @action(detail=True, methods=['post'])
-    def regenerate_receipt(self, request, pk=None):
-        transaction = get_object_or_404(Transaction, pk=pk)
-        receipt = transaction.receipt
-        if receipt.pdf_file:
-            receipt.pdf_file.delete(save=False)
+        Returns _receipt and _withdrawal in the response body so the frontend
+        can sync both lists in one round-trip.
+        """
+        tx = self.get_object()
 
-        buffer = BytesIO()
-        p = canvas.Canvas(buffer)
-        p.drawString(100, 800, f"Receipt for Transaction #{transaction.id}")
-        p.drawString(100, 780, f"Description: {transaction.description}")
-        p.drawString(100, 760, f"Amount: {transaction.amount}")
-        p.drawString(100, 740, f"Date: {now().strftime('%Y-%m-%d %H:%M')}")
-        p.showPage()
-        p.save()
-        buffer.seek(0)
+        if request.data.get("delete_receipt"):
+            if hasattr(tx, "receipt") and tx.receipt.receipt_file:
+                tx.receipt.receipt_file.delete(save=True)
 
-        receipt.pdf_file.save(f"receipt_{transaction.id}.pdf", ContentFile(buffer.read()), save=True)
-        return Response({"status": "receipt regenerated"}, status=status.HTTP_200_OK)
+        if request.data.get("delete_withdrawal"):
+            if hasattr(tx, "withdrawal_form") and tx.withdrawal_form.withdrawal_file:
+                tx.withdrawal_form.withdrawal_file.delete(save=True)
+
+        response = super().partial_update(request, *args, **kwargs)
+
+        # Re-fetch so serializers see the post-save state
+        receipt = getattr(tx, "receipt", None)
+        withdrawal = getattr(tx, "withdrawal_form", None)
+        if receipt:
+            receipt.refresh_from_db()
+        if withdrawal:
+            withdrawal.refresh_from_db()
+
+        response.data["_receipt"] = ReceiptSerializer(receipt).data if receipt else None
+        response.data["_withdrawal"] = WithdrawalFormSerializer(withdrawal).data if withdrawal else None
+
+        return response
 
 
-# ---------- Receipt ----------
 class ReceiptViewSet(viewsets.ModelViewSet):
-    queryset = Receipt.objects.all().order_by('-generated_at')
+    queryset = Receipt.objects.all()
     serializer_class = ReceiptSerializer
-    permission_classes = [permissions.IsAuthenticated, IsTreasuryAdmin]
-    parser_classes = (MultiPartParser, FormParser)
-
-    def create(self, request, *args, **kwargs):
-        if not request.FILES.get('pdf_file'):
-            return Response({"error": "PDF file is required"}, status=400)
-        return super().create(request, *args, **kwargs)
-
-    @action(detail=True, methods=['post'])
-    def upload(self, request, pk=None):
-        receipt = self.get_object()
-        file = request.FILES.get('pdf_file')
-
-        if not file:
-            return Response({"error": "No file provided"}, status=400)
-
-        receipt.pdf_file = file
-        receipt.save()
-
-        return Response({"message": "Receipt uploaded successfully"})
-
-    @action(detail=True, methods=['get'])
-    def download(self, request, pk=None):
-        receipt = get_object_or_404(Receipt, pk=pk)
-
-        if not receipt.pdf_file:
-            return Response({"error": "No file found"}, status=404)
-
-        return FileResponse(
-            receipt.pdf_file.open(),
-            as_attachment=True,
-            filename=f"receipt_{receipt.transaction.id}.pdf"
-        )
-
-
-# ---------- Withdrawal Form ----------
-class WithdrawalFormViewSet(viewsets.ModelViewSet):
-    queryset = WithdrawalForm.objects.all().order_by('-generated_at')
-    serializer_class = WithdrawalFormSerializer
-    permission_classes = [permissions.IsAuthenticated, IsTreasuryAdmin]
-    parser_classes = (MultiPartParser, FormParser)
-
-    def create(self, request, *args, **kwargs):
-        if not request.FILES.get('pdf_file'):
-            return Response({"error": "PDF file is required"}, status=400)
-        return super().create(request, *args, **kwargs)
-
-    @action(detail=True, methods=['post'])
-    def upload(self, request, pk=None):
-        withdrawal = self.get_object()
-        file = request.FILES.get('pdf_file')
-
-        if not file:
-            return Response({"error": "No file provided"}, status=400)
-
-        withdrawal.pdf_file = file
-        withdrawal.save()
-
-        return Response({"message": "Withdrawal form uploaded successfully"})
-
-    @action(detail=True, methods=['get'])
-    def download(self, request, pk=None):
-        withdrawal = get_object_or_404(WithdrawalForm, pk=pk)
-
-        if not withdrawal.pdf_file:
-            return Response({"error": "No file found"}, status=404)
-
-        return FileResponse(
-            withdrawal.pdf_file.open(),
-            as_attachment=True,
-            filename=f"withdrawal_{withdrawal.transaction.id}.pdf"
-        )
-
-
-# ---------- Edit History ----------
-class EditHistoryViewSet(viewsets.ModelViewSet):
-    queryset = EditHistory.objects.all().order_by('-edited_at')
-    serializer_class = EditHistorySerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    @action(detail=True, methods=['get'], url_path='download')
+    def download(self, request, pk=None):
+        receipt = self.get_object()
+        if not receipt.receipt_file:
+            return Response(
+                {'detail': 'No file available for this receipt.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return FileResponse(
+            receipt.receipt_file.open('rb'),
+            as_attachment=True,
+            filename=f"receipt_{receipt.transaction_id}.pdf",
+        )
+
+
+class WithdrawalFormViewSet(viewsets.ModelViewSet):
+    queryset = WithdrawalForm.objects.all()
+    serializer_class = WithdrawalFormSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    @action(detail=True, methods=['get'], url_path='download')
+    def download(self, request, pk=None):
+        withdrawal = self.get_object()
+        if not withdrawal.withdrawal_file:
+            return Response(
+                {'detail': 'No file available for this withdrawal form.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return FileResponse(
+            withdrawal.withdrawal_file.open('rb'),
+            as_attachment=True,
+            filename=f"withdrawal_{withdrawal.transaction_id}.pdf",
+        )
+
+
+class EditHistoryViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = EditHistorySerializer
+    permission_classes = [permissions.IsAdminUser]
+
+    def get_queryset(self):
+        qs = EditHistory.objects.all().order_by('-edited_at')
+        tx_id = self.request.query_params.get('transaction')
+        if tx_id:
+            qs = qs.filter(transaction_id=tx_id)
+        return qs
