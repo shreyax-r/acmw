@@ -9,8 +9,7 @@ from .models import Member, MemberActivity, MembershipDues
 class MemberAdmin(admin.ModelAdmin):
     list_display = (
         "student_id",
-        "name",
-        "email",
+        "user",
         "membership_type",
         "status",
         "join_date",
@@ -26,8 +25,8 @@ class MemberAdmin(admin.ModelAdmin):
 
     search_fields = (
         "student_id",
-        "name",
-        "email",
+        "user__username",
+        "user__email",
         "phone",
     )
 
@@ -58,8 +57,7 @@ class MemberActivityAdmin(admin.ModelAdmin):
 
     search_fields = (
         "member__student_id",
-        "member__name",
-        "member__email",
+        "member__user__username",
         "description",
     )
 
@@ -89,8 +87,7 @@ class MembershipDuesAdmin(admin.ModelAdmin):
 
     search_fields = (
         "member__student_id",
-        "member__name",
-        "member__email",
+        "member__user__username",
         "notes",
     )
 

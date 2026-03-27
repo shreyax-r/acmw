@@ -150,7 +150,34 @@ export default function Membership() {
       setSubmitting(false);
     }
   };
+  // add this state
+const [bulkUploading, setBulkUploading] = useState(false);
+const [bulkResult, setBulkResult] = useState(null);
 
+// add this handler
+  const handleBulkUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setBulkUploading(true); setError(""); setSuccess("");
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await axios.post("membership/members/bulk-upload/", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      console.log("Bulk result:", res.data);
+      setBulkResult(res.data);
+      setSuccess(`Bulk upload done! ${res.data.created} members added.`);
+      // refresh members list
+      const membersRes = await axios.get("membership/members/");
+      setMembers(normalizeListResponse(membersRes.data));
+    } catch (err) {
+      setError(JSON.stringify(err.response?.data) || "Bulk upload failed.");
+    } finally {
+      setBulkUploading(false);
+      e.target.value = ""; // reset file input
+    }
+  };
   const handleAddActivity = async (e) => {
     e.preventDefault();
     setSubmitting(true); setError(""); setSuccess("");
@@ -287,6 +314,15 @@ export default function Membership() {
           </Box>
         </Paper>
       )}
+      <Button
+        variant="outlined"
+        component="label"
+        disabled={bulkUploading}
+        sx={{ mb: 2, ml: 1, borderColor: BRAND, color: BRAND, borderRadius: 2, fontWeight: 700 }}
+      >
+        {bulkUploading ? "Uploading..." : "Bulk Upload Excel"}
+        <input type="file" accept=".xlsx,.xls" hidden onChange={handleBulkUpload} />
+      </Button>
 
       {/* Members Table */}
       <Paper elevation={0} sx={{ borderRadius: 3, border: "1px solid #ececec", overflow: "hidden", boxShadow: "0 2px 16px rgba(0,0,0,0.06)", mb: 4 }}>

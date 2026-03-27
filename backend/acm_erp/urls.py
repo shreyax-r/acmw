@@ -29,7 +29,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("", root_redirect, name="root"),  # / → /home/
     path("", include("accounts.urls")),
-    path("", include("treasury.urls")),
+    path("treasury/", include("treasury.urls")),
     path("", include("events.urls")),
     path("membership/", include("membership.urls")),
     path("attendance/", include("attendance.urls")),

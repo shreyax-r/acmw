@@ -1,26 +1,15 @@
 import { useEffect, useState } from "react";
 import {
-  Box,
-  Typography,
-  Paper,
-  TextField,
-  MenuItem,
-  Button,
-  Grid,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  IconButton,
-  CircularProgress,
-  Alert,
-  Snackbar,
+  Box, Typography, Paper, TextField, MenuItem, Button,
+  Grid, Table, TableBody, TableCell, TableContainer,
+  TableHead, TableRow, IconButton, CircularProgress,
+  Alert, Snackbar,
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
+import DownloadIcon from "@mui/icons-material/Download";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
 import axios from "../utils/axios";
 
 const BRAND = "#9B1054";
@@ -59,6 +48,8 @@ const inputSx = {
 
 export default function Treasury() {
   const [transactions, setTransactions] = useState([]);
+  const [receipts, setReceipts] = useState([]);
+  const [withdrawals, setWithdrawals] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -67,21 +58,30 @@ export default function Treasury() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  // ── Fetch all data on mount ──
   useEffect(() => {
     let ignore = false;
-    const fetchTransactions = async () => {
+    const fetchAll = async () => {
       setLoading(true);
       setError("");
       try {
-        const res = await axios.get("transactions/");
-        if (!ignore) setTransactions(normalizeListResponse(res.data));
+        const [txRes, receiptsRes, withdrawalsRes] = await Promise.all([
+          axios.get("treasury/transactions/"),
+          axios.get("treasury/receipts/"),
+          axios.get("treasury/withdrawals/"),
+        ]);
+        if (!ignore) {
+          setTransactions(normalizeListResponse(txRes.data));
+          setReceipts(normalizeListResponse(receiptsRes.data));
+          setWithdrawals(normalizeListResponse(withdrawalsRes.data));
+        }
       } catch {
-        if (!ignore) setError("Failed to load transactions.");
+        if (!ignore) setError("Failed to load treasury data.");
       } finally {
         if (!ignore) setLoading(false);
       }
     };
-    fetchTransactions();
+    fetchAll();
     return () => { ignore = true; };
   }, []);
 
@@ -108,11 +108,11 @@ export default function Treasury() {
     const payload = buildPayload();
     try {
       if (editing) {
-        const res = await axios.patch(`transactions/${editing.id}/`, payload);
+        const res = await axios.patch(`treasury/transactions/${editing.id}/`, payload);
         setTransactions((prev) => prev.map((tx) => (tx.id === editing.id ? res.data : tx)));
         setSuccess("Transaction updated.");
       } else {
-        const res = await axios.post("transactions/", payload);
+        const res = await axios.post("treasury/transactions/", payload);
         setTransactions((prev) => [res.data, ...prev]);
         setSuccess("Transaction created.");
       }
@@ -141,14 +141,63 @@ export default function Treasury() {
     if (!window.confirm("Delete this transaction?")) return;
     setError(""); setSuccess("");
     try {
-      await axios.delete(`transactions/${id}/`);
+      await axios.delete(`treasury/transactions/${id}/`);
       setTransactions((prev) => prev.filter((tx) => tx.id !== id));
+      setReceipts((prev) => prev.filter((r) => r.transaction !== id));
+      setWithdrawals((prev) => prev.filter((w) => w.transaction !== id));
       if (editing?.id === id) resetForm();
       setSuccess("Transaction deleted.");
     } catch {
       setError("Failed to delete transaction.");
     }
   };
+
+  // ── Upload receipt PDF for a transaction ──
+  const handleUploadReceipt = async (transactionId, file) => {
+    try {
+      const formData = new FormData();
+      formData.append("transaction", transactionId);
+      formData.append("pdf_file", file);
+      const res = await axios.post("treasury/receipts/", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      setReceipts((prev) => [...prev, res.data]);
+      setSuccess("Receipt uploaded.");
+    } catch {
+      setError("Failed to upload receipt.");
+    }
+  };
+
+  // ── Upload withdrawal form PDF ──
+  const handleUploadWithdrawal = async (transactionId, file) => {
+    try {
+      const formData = new FormData();
+      formData.append("transaction", transactionId);
+      formData.append("pdf_file", file);
+      const res = await axios.post("treasury/withdrawals/", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      setWithdrawals((prev) => [...prev, res.data]);
+      setSuccess("Withdrawal form uploaded.");
+    } catch {
+      setError("Failed to upload withdrawal form.");
+    }
+  };
+  const handleDownload = async (url, filename) => {
+    try {
+      const res = await axios.get(url, { responseType: "blob" });
+      const blob = new Blob([res.data], { type: "application/pdf" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } catch {
+      setError("Failed to download file.");
+    }
+};
+  const getReceipt = (txId) => receipts.find((r) => r.transaction === txId);
+  const getWithdrawal = (txId) => withdrawals.find((w) => w.transaction === txId);
 
   const totalCredit = transactions
     .filter((tx) => tx.transaction_type === "CREDIT")
@@ -168,18 +217,19 @@ export default function Treasury() {
         boxShadow: `0 8px 32px ${BRAND}40`,
         position: "relative",
       }}>
-        <Box sx={{ px: 4, py: 3, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 2 }}>
-          <Box>
-            <Typography variant="h4" sx={{ color: "#fff", fontWeight: 800, letterSpacing: "-0.5px" }}>
-              Treasury
-            </Typography>
-            
-          </Box>
-          
+        <Box sx={{ px: 4, py: 3 }}>
+          <Typography variant="h4" sx={{ color: "#fff", fontWeight: 800, letterSpacing: "-0.5px" }}>
+            Treasury
+          </Typography>
+          <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.75)", mt: 0.5 }}>
+            Balance: AED {balance.toFixed(2)} &nbsp;|&nbsp; Credits: AED {totalCredit.toFixed(2)} &nbsp;|&nbsp; Debits: AED {totalDebit.toFixed(2)}
+          </Typography>
         </Box>
         <Box sx={{ position: "absolute", right: -30, top: -30, width: 160, height: 160, borderRadius: "50%", bgcolor: "rgba(255,255,255,0.07)" }} />
         <Box sx={{ position: "absolute", right: 60, bottom: -40, width: 100, height: 100, borderRadius: "50%", bgcolor: "rgba(255,255,255,0.05)" }} />
       </Box>
+
+      {error && <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>{error}</Alert>}
 
       <Grid container spacing={3} direction="column">
 
@@ -187,21 +237,15 @@ export default function Treasury() {
         <Grid item xs={12}>
           <Paper elevation={0} sx={{ borderRadius: 3, border: "1px solid #ececec", overflow: "hidden", boxShadow: "0 2px 16px rgba(0,0,0,0.06)" }}>
             <Box sx={{ px: 3, py: 2, borderBottom: `3px solid ${BRAND}`, display: "flex", alignItems: "center", justifyContent: "space-between", bgcolor: "#fff" }}>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-               
-                <Typography variant="h6" sx={{ fontWeight: 700, color: "#1a1a2e" }}>Transactions</Typography>
-              </Box>
+              <Typography variant="h6" sx={{ fontWeight: 700, color: "#1a1a2e" }}>Transactions</Typography>
               {loading && <CircularProgress size={20} sx={{ color: BRAND }} />}
             </Box>
-
-            {error && <Alert severity="error" sx={{ mx: 2, mt: 2, borderRadius: 2 }}>{error}</Alert>}
-
             <TableContainer>
               <Table size="small">
                 <TableHead>
                   <TableRow sx={{ bgcolor: "#fafafa" }}>
-                    {["Date", "Type", "Amount", "Purpose", "Status", "Actions"].map((h, i) => (
-                      <TableCell key={h} align={i === 5 ? "right" : "left"}
+                    {["Date", "Type", "Amount", "Purpose", "Status", "Receipt", "Withdrawal", "Actions"].map((h, i) => (
+                      <TableCell key={h} align={i === 7 ? "right" : "left"}
                         sx={{ fontWeight: 700, fontSize: "0.72rem", textTransform: "uppercase", letterSpacing: "0.05em", color: "#666", py: 1.5, borderBottom: "2px solid #ececec" }}>
                         {h}
                       </TableCell>
@@ -209,44 +253,77 @@ export default function Treasury() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {transactions.map((tx) => (
-                    <TableRow key={tx.id} hover sx={{
-                      "&:hover": { bgcolor: BRAND_LIGHT },
-                      transition: "background 0.15s",
-                      borderLeft: editing?.id === tx.id ? `3px solid ${BRAND}` : "3px solid transparent",
-                    }}>
-                      <TableCell sx={{ fontSize: "0.82rem", color: "#555" }}>
-                        {tx.created_at ? new Date(tx.created_at).toLocaleDateString() : "—"}
-                      </TableCell>
-                      <TableCell sx={{ fontSize: "0.82rem", color: "#555" }}>
-                        {tx.transaction_type}
-                      </TableCell>
-                      <TableCell sx={{
-          
-                        color: "#555",
-                        fontSize: "0.85rem",
+                  {transactions.map((tx) => {
+                    const receipt = getReceipt(tx.id);
+                    const withdrawal = getWithdrawal(tx.id);
+                    return (
+                      <TableRow key={tx.id} hover sx={{
+                        "&:hover": { bgcolor: BRAND_LIGHT },
+                        transition: "background 0.15s",
+                        borderLeft: editing?.id === tx.id ? `3px solid ${BRAND}` : "3px solid transparent",
                       }}>
-                        {tx.transaction_type === "CREDIT" ? "+" : "-"}AED {parseFloat(tx.amount).toFixed(2)}
-                      </TableCell>
-                      <TableCell sx={{ fontWeight: 500, color: "#555", fontSize: "0.82rem" }}>{tx.purpose}</TableCell>
-                      <TableCell sx={{ textTransform: "capitalize", fontSize: "0.82rem", color: "#555" }}>
-                        {tx.status || "—"}
-                      </TableCell>
-                      <TableCell align="right">
-                        <IconButton size="small" onClick={() => handleEdit(tx)}
-                          sx={{ color: BRAND, bgcolor: BRAND_LIGHT, mr: 0.5, width: 28, height: 28, "&:hover": { bgcolor: BRAND, color: "#fff" }, transition: "all 0.2s" }}>
-                          <EditIcon sx={{ fontSize: 14 }} />
-                        </IconButton>
-                        <IconButton size="small" onClick={() => handleDelete(tx.id)}
-                          sx={{ color: "#c62828", bgcolor: "#fce4ec", width: 28, height: 28, "&:hover": { bgcolor: "#c62828", color: "#fff" }, transition: "all 0.2s" }}>
-                          <DeleteIcon sx={{ fontSize: 14 }} />
-                        </IconButton>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                        <TableCell sx={{ fontSize: "0.82rem", color: "#555" }}>
+                          {tx.created_at ? new Date(tx.created_at).toLocaleDateString() : "—"}
+                        </TableCell>
+                        <TableCell sx={{ fontSize: "0.82rem", color: "#555" }}>{tx.transaction_type}</TableCell>
+                        <TableCell sx={{ fontSize: "0.85rem", color: tx.transaction_type === "CREDIT" ? "#2e7d32" : "#c62828", fontWeight: 600 }}>
+                          {tx.transaction_type === "CREDIT" ? "+" : "-"}AED {parseFloat(tx.amount).toFixed(2)}
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 500, color: "#555", fontSize: "0.82rem" }}>{tx.purpose}</TableCell>
+                        <TableCell sx={{ fontSize: "0.82rem", color: "#555" }}>{tx.status || "—"}</TableCell>
+
+                        {/* Receipt */}
+                        <TableCell>
+                          {receipt ? (
+                            <IconButton size="small"
+                              onClick={() => handleDownload(`treasury/receipts/${receipt.id}/download/`, `receipt_${tx.id}.pdf`)}
+                              sx={{ color: "#2e7d32", bgcolor: "#e8f5e9", width: 28, height: 28, "&:hover": { bgcolor: "#2e7d32", color: "#fff" } }}>
+                              <DownloadIcon sx={{ fontSize: 14 }} />
+                            </IconButton>
+                          ) : (
+                            <IconButton size="small" component="label"
+                              sx={{ color: BRAND, bgcolor: BRAND_LIGHT, width: 28, height: 28, "&:hover": { bgcolor: BRAND, color: "#fff" } }}>
+                              <UploadFileIcon sx={{ fontSize: 14 }} />
+                              <input type="file" accept=".pdf" hidden
+                                onChange={(e) => e.target.files[0] && handleUploadReceipt(tx.id, e.target.files[0])} />
+                            </IconButton>
+                          )}
+                        </TableCell>
+
+                        {/* Withdrawal */}
+                        <TableCell>
+                          {withdrawal ? (
+                            <IconButton size="small"
+                              onClick={() => handleDownload(`treasury/withdrawals/${withdrawal.id}/download/`, `withdrawal_${tx.id}.pdf`)}
+                              sx={{ color: "#2e7d32", bgcolor: "#e8f5e9", width: 28, height: 28, "&:hover": { bgcolor: "#2e7d32", color: "#fff" } }}>
+                              <DownloadIcon sx={{ fontSize: 14 }} />
+                            </IconButton>
+                          ) : (
+                            <IconButton size="small" component="label"
+                              sx={{ color: BRAND, bgcolor: BRAND_LIGHT, width: 28, height: 28, "&:hover": { bgcolor: BRAND, color: "#fff" } }}>
+                              <UploadFileIcon sx={{ fontSize: 14 }} />
+                              <input type="file" accept=".pdf" hidden
+                                onChange={(e) => e.target.files[0] && handleUploadWithdrawal(tx.id, e.target.files[0])} />
+                            </IconButton>
+                          )}
+                        </TableCell>
+
+                        <TableCell align="right">
+                          <IconButton size="small" onClick={() => handleEdit(tx)}
+                            sx={{ color: BRAND, bgcolor: BRAND_LIGHT, mr: 0.5, width: 28, height: 28, "&:hover": { bgcolor: BRAND, color: "#fff" }, transition: "all 0.2s" }}>
+                            <EditIcon sx={{ fontSize: 14 }} />
+                          </IconButton>
+                          <IconButton size="small" onClick={() => handleDelete(tx.id)}
+                            sx={{ color: "#c62828", bgcolor: "#fce4ec", width: 28, height: 28, "&:hover": { bgcolor: "#c62828", color: "#fff" }, transition: "all 0.2s" }}>
+                            <DeleteIcon sx={{ fontSize: 14 }} />
+                          </IconButton>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                   {!loading && transactions.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={6} align="center" sx={{ py: 6, color: "#aaa" }}>
+                      <TableCell colSpan={8} align="center" sx={{ py: 6, color: "#aaa" }}>
                         <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}>
                           <AddCircleOutlineIcon sx={{ fontSize: 40, color: "#ddd" }} />
                           <Typography variant="body2">No transactions yet. Add your first one!</Typography>
@@ -263,30 +340,20 @@ export default function Treasury() {
         {/* ── Form / Button ── */}
         <Grid item xs={12}>
           {!showForm ? (
-            <Button
-              variant="contained"
-              startIcon={<AddCircleOutlineIcon />}
+            <Button variant="contained" startIcon={<AddCircleOutlineIcon />}
               onClick={() => setShowForm(true)}
-              sx={{
-                bgcolor: BRAND, borderRadius: 2, fontWeight: 700,
-                px: 3, py: 1.5, width: "100%",
-                "&:hover": { bgcolor: BRAND_DARK },
-                boxShadow: `0 4px 12px ${BRAND}50`,
-              }}
-            >
+              sx={{ bgcolor: BRAND, borderRadius: 2, fontWeight: 700, px: 3, py: 1.5, width: "100%", "&:hover": { bgcolor: BRAND_DARK }, boxShadow: `0 4px 12px ${BRAND}50` }}>
               New Transaction
             </Button>
           ) : (
             <Paper component="form" onSubmit={handleSubmit} elevation={0}
               sx={{ borderRadius: 3, border: "1px solid #ececec", overflow: "hidden", boxShadow: "0 2px 16px rgba(0,0,0,0.06)" }}>
-
               <Box sx={{ px: 3, py: 2, background: `linear-gradient(135deg, ${BRAND_DARK}, ${BRAND})`, display: "flex", alignItems: "center", gap: 1 }}>
                 <AddCircleOutlineIcon sx={{ color: "rgba(255,255,255,0.8)", fontSize: 20 }} />
                 <Typography variant="h6" sx={{ color: "#fff", fontWeight: 700, fontSize: "1rem" }}>
                   {editing ? "Edit Transaction" : "New Transaction"}
                 </Typography>
               </Box>
-
               <Box sx={{ p: 3 }}>
                 <Grid container spacing={2}>
                   <Grid item xs={12} sm={6} md={3}>
@@ -320,7 +387,6 @@ export default function Treasury() {
                       multiline minRows={1} size="small" sx={inputSx} />
                   </Grid>
                 </Grid>
-
                 <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end" }}>
                   <Button variant="outlined" onClick={resetForm} disabled={submitting}
                     sx={{ borderColor: "#ddd", color: "#666", borderRadius: 2, "&:hover": { borderColor: BRAND, color: BRAND } }}>
@@ -335,7 +401,6 @@ export default function Treasury() {
             </Paper>
           )}
         </Grid>
-
       </Grid>
 
       <Snackbar open={Boolean(success)} autoHideDuration={3000} onClose={() => setSuccess("")}
