@@ -8,6 +8,8 @@ class TransactionSerializer(serializers.ModelSerializer):
         model = Transaction
         fields = [
             'id',
+            'student_name',
+            'student_id',
             'transaction_type',
             'amount',
             'purpose',

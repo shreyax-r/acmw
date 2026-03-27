@@ -14,6 +14,8 @@ class Transaction(models.Model):
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE)
+    student_name = models.CharField(max_length=255, default="UNKNOWN")
+    student_id = models.CharField(max_length=50, default="UNKNOWN")
     transaction_type = models.CharField(max_length=10, choices=TYPE_CHOICES, default="CREDIT")
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     description = models.TextField(blank=True)   # mapped from frontend 'purpose'

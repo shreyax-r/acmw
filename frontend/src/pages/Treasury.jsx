@@ -42,6 +42,8 @@ const emptyForm = {
   notes: "",
   delete_receipt: false,
   delete_withdrawal: false,
+  student_name: "",
+  student_id: "",
 };
 
 const inputSx = {
@@ -118,6 +120,8 @@ export default function Treasury() {
     notes:              form.notes.trim()  || "",
     delete_receipt:     form.delete_receipt    || false,
     delete_withdrawal:  form.delete_withdrawal || false,
+    student_name: form.student_name,
+    student_id: form.student_id,
   });
 
   // ── sync receipt/withdrawal state from PATCH response ────────────────────
@@ -187,6 +191,8 @@ export default function Treasury() {
       event:            tx.event  || "",
       payer:            tx.payer  || "",
       notes:            tx.notes  || "",
+      student_name: tx.student_name || "",
+      student_id: tx.student_id || "",
     });
   };
 
@@ -443,6 +449,31 @@ export default function Treasury() {
                     <TextField fullWidth label="Amount" name="amount" type="number"
                       value={form.amount} onChange={handleChange} required
                       inputProps={{ min: 0, step: "0.01" }} size="small" sx={inputSx} />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <TextField
+                      fullWidth
+                      label="Student Name"
+                      name="student_name"
+                      value={form.student_name}
+                      onChange={handleChange}
+                      required
+                      size="small"
+                      sx={inputSx}
+                    />
+                  </Grid>
+
+                  <Grid item xs={12} sm={6} md={3}>
+                    <TextField
+                      fullWidth
+                      label="Student ID"
+                      name="student_id"
+                      value={form.student_id}
+                      onChange={handleChange}
+                      required
+                      size="small"
+                      sx={inputSx}
+                    />
                   </Grid>
                   <Grid item xs={12} sm={6} md={3}>
                     <TextField fullWidth label="Purpose" name="purpose"
