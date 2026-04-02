@@ -30,7 +30,7 @@ class Role(models.Model):
 class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile', null=True, blank=True)
     name = models.CharField(max_length=100, blank=False, null=False)
-    email = models.EmailField(max_length=254, unique=True,blank=False, null=False)
+    email = models.EmailField(max_length=254, unique=True,blank=True, null=True)
     phone_number = models.CharField(max_length=15, blank=True, null=True)
     whats_app_number = models.CharField(max_length=15, blank=True, null=True)
     position = models.CharField(max_length=100, blank=True, null=True)

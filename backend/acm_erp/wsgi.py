@@ -11,6 +11,7 @@ import os
 
 from django.core.wsgi import get_wsgi_application
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "acm_erp.settings")
+# Ensure WSGI uses the same base settings module as manage.py
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "acm_erp.settings.base")
 
 application = get_wsgi_application()

@@ -1,36 +1,33 @@
+#models - tables
+from django.conf import settings
 from django.db import models
-from django.utils.timezone import now
+from django.contrib.auth import get_user_model
 
-
+#each class is a table
 class Event(models.Model):
-    """
-    Basic event model. Can be extended later with more fields as needed.
-    """
+    STATUS_CHOICES = [
+        ('planned', 'Planned'),
+        ('ongoing', 'Ongoing'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    ]
+#columns in tABLE
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True, null=True)
+    date = models.DateTimeField()
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='planned')
+    location = models.CharField(max_length=255, blank=True, null=True)
+    budget = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    created_by = models.ForeignKey(get_user_model(), on_delete=models.CASCADE)
+    participants = models.IntegerField(default=0)
+    finalized = models.BooleanField(default=False)
 
-    name = models.CharField(max_length=255)
-    date = models.DateField()
-    location = models.CharField(max_length=255, blank=True)
-    description = models.TextField(blank=True)
-    created_at = models.DateTimeField(default=now)
-
-    def __str__(self) -> str:
-        return f"{self.name} ({self.date})"
+    class Meta:
+        ordering = ['id']  # Added for consistent ordering and pagination fixes
 
 
-class EventReport(models.Model):
-    """
-    Stores the generated PDF report for an event.
-
-    The initial PDF is created from a static template
-    in `backend/events/pdf_templates/event_report_template.pdf`
-    via a post_save signal.
-    """
-
-    event = models.OneToOneField(Event, on_delete=models.CASCADE, related_name="report")
-    pdf_file = models.FileField(upload_to="event_reports/", blank=True, null=True)
-    generated_at = models.DateTimeField(default=now)
-    last_modified = models.DateTimeField(auto_now=True)
-
-    def __str__(self) -> str:
-        return f"Report for {self.event}"
-
+class EventImage(models.Model):
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='images')
+    image = models.ImageField(upload_to='events/%Y/%m/')
+    uploaded_by = models.ForeignKey(get_user_model(), on_delete=models.CASCADE)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
