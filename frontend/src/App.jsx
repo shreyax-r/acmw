@@ -3,6 +3,10 @@ import { AuthProvider } from "./context/AuthContext";
 import Navbar from "./components/navbar";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
+import Events from "./pages/Events";
+import Treasury from "./pages/Treasury";
+import Membership from "./pages/Membership";
+import Attendance from "./pages/Attendance";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 import { ThemeProvider } from "@mui/material/styles";
@@ -23,6 +27,38 @@ function App() {
               element={
                 <ProtectedRoute>
                   <Dashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/events"
+              element={
+                <ProtectedRoute>
+                  <Events />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/treasury"
+              element={
+                <ProtectedRoute>
+                  <Treasury />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/membership"
+              element={
+                <ProtectedRoute>
+                  <Membership />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/attendance"
+              element={
+                <ProtectedRoute>
+                  <Attendance />
                 </ProtectedRoute>
               }
             />

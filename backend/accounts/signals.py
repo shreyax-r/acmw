@@ -17,12 +17,12 @@ if not TESTING:
     def create_user_profile(sender, instance, created, **kwargs):
         if created:
             name = instance.username.replace('.', ' ').title()
-            UserProfile.objects.create(user=instance, name=name, email=instance.email)
+            UserProfile.objects.create(user=instance, name=name, email=instance.email if instance.email else None )
         else:
             # Ensure profile email is set
             profile = getattr(instance, 'profile', None)
             if profile and not profile.email:
-                profile.email = instance.email
+                profile.email = instance.email if instance.email else None
                 profile.save()
 
     @receiver(post_save, sender=User)

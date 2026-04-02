@@ -1,8 +1,11 @@
-from decouple import config
+from decouple import Config, RepositoryEnv
 from pathlib import Path
+import os
 from datetime import timedelta
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+config = Config(RepositoryEnv(os.path.join(BASE_DIR, ".env")))
 
 SECRET_KEY = config('SECRET_KEY')
 DEBUG = config('DEBUG', default=False, cast=bool)
@@ -30,6 +33,7 @@ INSTALLED_APPS = [
     'events',
     'treasury',
     'membership',
+    'attendance',
 ]
 
 MIDDLEWARE = [
@@ -49,6 +53,7 @@ CORS_ALLOWED_ORIGINS = [
     # Frontend (Vite) dev server
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+     "http://localhost:5174",
 ]
 
 TEMPLATES = [
