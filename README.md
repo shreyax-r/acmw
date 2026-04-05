@@ -52,5 +52,4 @@ python manage.py runserver
 
 # Frontend (open a new terminal)
 cd frontend
-npm start
-
+Npm run dev
