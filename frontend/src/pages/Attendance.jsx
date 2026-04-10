@@ -45,7 +45,7 @@ const emptyMeetingForm = {
 
 const emptyAttendanceForm = {
   meeting: "",
-  user: "",
+  member: "",
   status: "PRESENT",
 };
 
@@ -64,6 +64,7 @@ export default function Attendance() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [members, setMembers] = useState([]);
 
   useEffect(() => {
     let ignore = false;
@@ -72,13 +73,15 @@ export default function Attendance() {
       setLoadingAttendance(true);
       setError("");
       try {
-        const [meetingsRes, attendanceRes] = await Promise.all([
+        const [meetingsRes, attendanceRes, membersRes] = await Promise.all([
           axios.get("attendance/meetings/"),
           axios.get("attendance/attendance/"),
+          axios.get("membership/members/"),
         ]);
         if (!ignore) {
           setMeetings(normalizeListResponse(meetingsRes.data));
           setAttendance(normalizeListResponse(attendanceRes.data));
+          setMembers(normalizeListResponse(membersRes.data));
         }
       } catch {
         if (!ignore) setError("Failed to load attendance data.");
@@ -134,7 +137,7 @@ export default function Attendance() {
     try {
       const payload = {
         meeting: attendanceForm.meeting,
-        user: attendanceForm.user,
+        member: attendanceForm.member,
         status: attendanceForm.status,
       };
       const res = await axios.post("attendance/attendance/", payload);
@@ -331,9 +334,27 @@ export default function Attendance() {
                   ))
               }
             </TextField>
-            <TextField fullWidth label="User ID" name="user"
-              value={attendanceForm.user} onChange={handleAttendanceChange}
-              size="small" required type="number" sx={inputSx} />
+            <TextField
+              select
+              fullWidth
+              label="Member"
+              name="member"
+              value={attendanceForm.member}
+              onChange={handleAttendanceChange}
+              size="small"
+              required
+              sx={inputSx}
+            >
+              {members.length === 0 ? (
+                <MenuItem disabled>No members available</MenuItem>
+              ) : (
+                members.map((m) => (
+                  <MenuItem key={m.id} value={m.id}>
+                    {m.name} ({m.email})
+                  </MenuItem>
+                ))
+              )}
+            </TextField>
             <TextField select fullWidth label="Status" name="status"
               value={attendanceForm.status} onChange={handleAttendanceChange}
               size="small" required sx={inputSx}>
@@ -369,7 +390,7 @@ export default function Attendance() {
           <Table size="small">
             <TableHead>
               <TableRow sx={{ bgcolor: "#fafafa" }}>
-                {["Meeting", "User ID", "Status", "Recorded At", "Actions"].map((h, i) => (
+                {["Meeting", "Member", "Status", "Recorded At", "Actions"].map((h, i) => (
                   <TableCell key={h} align={i === 4 ? "right" : "left"}
                     sx={{ fontWeight: 700, fontSize: "0.72rem", textTransform: "uppercase", letterSpacing: "0.05em", color: "#666", py: 1.5, borderBottom: "2px solid #ececec" }}>
                     {h}
@@ -381,7 +402,13 @@ export default function Attendance() {
               {attendance.map((a) => (
                 <TableRow key={a.id} hover sx={{ "&:hover": { bgcolor: BRAND_LIGHT }, transition: "background 0.15s" }}>
                   <TableCell sx={{ fontWeight: 600, color: "#1a1a2e", fontSize: "0.82rem" }}>{getMeetingTitle(a.meeting)}</TableCell>
-                  <TableCell sx={{ fontSize: "0.82rem", color: "#555" }}>{a.user}</TableCell>
+                  <TableCell sx={{ fontSize: "0.82rem", color: "#555" }}>
+  {a.member_details
+    ? `${a.member_details.college_id} - ${a.member_details.name}`
+    : members.find((m) => m.id === a.member)
+      ? `${members.find((m) => m.id === a.member).name}`
+      : `Member #${a.member}`}
+</TableCell>
                   <TableCell>
                     <Chip label={a.status} size="small"
                       sx={{

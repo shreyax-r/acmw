@@ -44,7 +44,7 @@ class AnalyticsViewSet(viewsets.ViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def list(self, request):
-        users = Attendance.objects.values('user__username').annotate(
+        users = Attendance.objects.values('member__name').annotate(
             total=Count('id'),
             present=Count('id', filter=Q(status="PRESENT"))
         )
@@ -57,7 +57,7 @@ class AnalyticsViewSet(viewsets.ViewSet):
                 percentage = (u["present"] / u["total"]) * 100
 
             data.append({
-                "user": u["user__username"],
+                "user": u["member__name"],
                 "attendance_percentage": round(percentage, 2)
             })
 

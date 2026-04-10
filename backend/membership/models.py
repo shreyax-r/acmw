@@ -18,7 +18,19 @@ class Member(models.Model):
         ('suspended', 'Suspended'),
     ]
 
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='member_profile',null=True, blank=True)
+    # ❌ KEEP user but don't depend on it
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name='member_profile',
+        null=True,
+        blank=True
+    )
+
+    # ✅ ADD THESE (LIKE PHONE)
+    name = models.CharField(max_length=100)
+    email = models.EmailField()
+
     student_id = models.CharField(max_length=50, unique=True)
     phone = models.CharField(max_length=15)
 
@@ -41,7 +53,8 @@ class Member(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return f"{self.user.username} - {self.student_id}"
+        # ✅ SAFE (won’t crash if user is null)
+        return f"{self.name} - {self.student_id}"
 
 
 # -------------------------
